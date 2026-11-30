@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { lerInteiro } from '../components/Campos';
 import { cronometro, useCronometro, useDecorrido, type EstadoCronometro } from '../lib/cronometro';
 import { curtoRevisao, formatarData, hoje } from '../lib/datas';
 import { href, ir } from '../lib/rota';
 import { useDados, useIndices } from '../lib/store';
-import { relogio, TIPOS_ESTUDO } from '../lib/tempo';
+import { duracaoDoFormulario, relogio, TIPOS_ESTUDO } from '../lib/tempo';
 import type { TipoEstudo } from '../lib/types';
 import { recadoDoMentor, montarContexto, nivelEfetivo, nomeDoCobrador, papelDoCobrador } from '../components/Mentor';
 import { Rosto } from '../components/Rosto';
@@ -120,8 +120,24 @@ function FinalizarSessao({
   const { acoes, executar } = useDados();
   const { disciplinas, revisoesPorAssunto, fonteEstudo, idEfetivo } = useIndices();
   const [data, setData] = useState(hoje());
-  const [horas, setHoras] = useState(String(Math.floor(segundos / 3600)));
-  const [minutos, setMinutos] = useState(String(Math.round((segundos % 3600) / 60)));
+  const inicial = duracaoDoFormulario(segundos);
+  const [horas, setHoras] = useState(String(inicial.horas));
+  const [minutos, setMinutos] = useState(String(inicial.minutos));
+  // Com o resumo aberto o relógio ainda pode mudar (o mentor descontou ou devolveu o tempo fora):
+  // a duração acompanha o relógio até a pessoa mexer nela.
+  const mexeuNaDuracao = useRef(false);
+  useEffect(() => {
+    if (mexeuNaDuracao.current) return;
+    const d = duracaoDoFormulario(segundos);
+    setHoras(String(d.horas));
+    setMinutos(String(d.minutos));
+  }, [segundos]);
+  // Salvar uma vez só: toque repetido (rede lenta) gravava a sessão duas vezes. Se um passo falhar,
+  // tentar de novo refaz só o que faltou.
+  const [salvando, setSalvando] = useState(false);
+  const travado = useRef(false);
+  const feito = useRef({ sessao: false, estudo: false, revisao: false });
+  const [sessaoGravada, setSessaoGravada] = useState(false);
   const [questoes, setQuestoes] = useState('');
   const [acertos, setAcertos] = useState('');
   const [obs, setObs] = useState('');
@@ -147,26 +163,42 @@ function FinalizarSessao({
     const a = lerInteiro(acertos);
     if (q != null && a != null && a > q) return setErro('Acertos não pode ser maior que o nº de questões.');
     const pct = q && a != null ? Math.round((a / q) * 1000) / 10 : null;
+    if (travado.current) return;
+    travado.current = true;
+    setSalvando(true);
+    setErro('');
     const ok = await executar(async () => {
-      await acoes.criarSessao({
-        plano_id: escolha.plano_id,
-        disciplina_id: escolha.disciplina_id,
-        assunto_id: escolha.assunto_id,
-        materia,
-        tipo: escolha.tipo,
-        data,
-        inicio: manual ? null : new Date(Date.now() - dur * 1000).toISOString(),
-        duracao_seg: dur,
-        questoes: q,
-        acertos: a,
-        observacao: obs.trim() || null,
-      });
-      if (temAssunto && registrarEstudo)
+      if (!feito.current.sessao) {
+        await acoes.criarSessao({
+          plano_id: escolha.plano_id,
+          disciplina_id: escolha.disciplina_id,
+          assunto_id: escolha.assunto_id,
+          materia,
+          tipo: escolha.tipo,
+          data,
+          inicio: manual ? null : new Date(Date.now() - dur * 1000).toISOString(),
+          duracao_seg: dur,
+          questoes: q,
+          acertos: a,
+          observacao: obs.trim() || null,
+        });
+        feito.current.sessao = true;
+        setSessaoGravada(true);
+      }
+      if (temAssunto && registrarEstudo && !feito.current.estudo) {
         await acoes.registrarEstudo({ assunto_id: alvo!, data, percentual: pct, questoes: q, observacao: obs.trim() || null, substituirPendentes: true });
-      if (revPendente && concluirRev) await acoes.concluirRevisao(revPendente.id, { concluida_em: data, percentual: pct, questoes: q });
+        feito.current.estudo = true;
+      }
+      if (revPendente && concluirRev && !feito.current.revisao) {
+        await acoes.concluirRevisao(revPendente.id, { concluida_em: data, percentual: pct, questoes: q });
+        feito.current.revisao = true;
+      }
       return true;
     });
+    travado.current = false;
+    setSalvando(false);
     if (ok) aoSalvar();
+    else setErro(feito.current.sessao ? 'A sessão foi salva, mas faltou uma parte. Toque em Salvar sessão de novo.' : 'Não foi possível salvar. Toque em Salvar sessão de novo.');
   };
 
   return (
@@ -178,11 +210,25 @@ function FinalizarSessao({
         </label>
         <label>
           Horas
-          <input inputMode="numeric" value={horas} onChange={(e) => setHoras(e.target.value.replace(/\D/g, ''))} />
+          <input
+            inputMode="numeric"
+            value={horas}
+            onChange={(e) => {
+              mexeuNaDuracao.current = true;
+              setHoras(e.target.value.replace(/\D/g, ''));
+            }}
+          />
         </label>
         <label>
           Minutos
-          <input inputMode="numeric" value={minutos} onChange={(e) => setMinutos(e.target.value.replace(/\D/g, ''))} />
+          <input
+            inputMode="numeric"
+            value={minutos}
+            onChange={(e) => {
+              mexeuNaDuracao.current = true;
+              setMinutos(e.target.value.replace(/\D/g, ''));
+            }}
+          />
         </label>
       </div>
       <div className="grade-form">
@@ -214,11 +260,13 @@ function FinalizarSessao({
       {erro && <p className="erro-texto">{erro}</p>}
       <div className="acoes">
         {aoCancelar && (
-          <button className="secundario" onClick={aoCancelar}>
+          <button className="secundario" onClick={aoCancelar} disabled={salvando || sessaoGravada}>
             Voltar
           </button>
         )}
-        <button onClick={salvar}>Salvar sessão</button>
+        <button onClick={salvar} disabled={salvando}>
+          {salvando ? 'Salvando…' : 'Salvar sessão'}
+        </button>
       </div>
     </div>
   );
@@ -227,8 +275,9 @@ function FinalizarSessao({
 function CronometroAtivo({ estado }: { estado: EstadoCronometro }) {
   const seg = useDecorrido(estado);
   const { contexto } = useIndices();
-  // Recarregou no meio da conclusão: volta para o resumo, em vez de parecer uma pausa.
-  const [concluindo, setConcluindo] = useState(estado.concluindo === true);
+  // O resumo aberto vem do cronômetro guardado (não de um estado da tela): recarregar, trocar de tela ou
+  // continuar pela barra de baixo deixam a tela e o relógio sempre de acordo.
+  const concluindo = estado.concluindo === true;
   const c = estado.assunto_id ? contexto(estado.assunto_id) : null;
   const tipo = TIPOS_ESTUDO.find((t) => t.tipo === estado.tipo);
   const escolha: Escolha = {
@@ -262,13 +311,7 @@ function CronometroAtivo({ estado }: { estado: EstadoCronometro }) {
               ▶ Continuar
             </button>
           )}
-          <button
-            className="grande"
-            onClick={() => {
-              cronometro.pausarParaConcluir();
-              setConcluindo(true);
-            }}
-          >
+          <button className="grande" onClick={() => cronometro.pausarParaConcluir()}>
             ■ Concluir
           </button>
           <button className="link perigo" onClick={() => confirm('Descartar esta sessão sem salvar o tempo?') && cronometro.descartar()}>
@@ -279,10 +322,7 @@ function CronometroAtivo({ estado }: { estado: EstadoCronometro }) {
         <FinalizarSessao
           escolha={escolha}
           segundos={Math.max(seg, 60)}
-          aoCancelar={() => {
-            setConcluindo(false);
-            cronometro.retomar();
-          }}
+          aoCancelar={() => cronometro.voltarDaConclusao()}
           aoSalvar={() => {
             cronometro.descartar();
             ir({ tela: 'historico' });

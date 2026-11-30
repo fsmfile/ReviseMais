@@ -25,6 +25,12 @@ export function formatarDuracao(seg: number, comSegundos = false): string {
 }
 
 /** Relógio do cronômetro: "1:05:09" / "05:09". */
+/** Horas e minutos do resumo da sessão: arredonda os minutos antes de separar as horas (59:40 vira 1 h 0 min, nunca 0 h 60 min). */
+export function duracaoDoFormulario(seg: number): { horas: number; minutos: number } {
+  const total = Math.round(seg / 60);
+  return { horas: Math.floor(total / 60), minutos: total % 60 };
+}
+
 export function relogio(seg: number): string {
   const h = Math.floor(seg / 3600);
   const m = Math.floor((seg % 3600) / 60);

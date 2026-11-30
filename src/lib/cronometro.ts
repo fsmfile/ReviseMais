@@ -20,6 +20,8 @@ export interface EstadoCronometro {
   refeicao?: { tipo: 'almoco' | 'janta'; ate: number } | null;
   /** Tocou em Concluir e está preenchendo o resumo: o relógio para, mas não é pausa de descanso (o mentor não cobra). */
   concluindo?: boolean;
+  /** O relógio rodava quando tocou em Concluir: o Voltar do resumo volta a contar; senão, volta à pausa de antes. */
+  voltarRodando?: boolean;
 }
 
 /** Pausa de descanso de verdade (a que o mentor pode cobrar): parado, com hora de pausa, e não é a conclusão da sessão. */
@@ -75,10 +77,27 @@ export const cronometro = {
   },
   /** Concluir: para o relógio enquanto a pessoa preenche o resumo (não conta como pausa para o mentor). */
   pausarParaConcluir() {
-    if (!atual) return;
+    // Já no resumo (toque repetido, recarga): não esquece como o relógio estava antes.
+    if (!atual || atual.concluindo) return;
     const agora = Date.now();
     const acumuladoMs = atual.acumuladoMs + (atual.rodandoDesde ? agora - atual.rodandoDesde : 0);
-    gravar({ ...atual, acumuladoMs, rodandoDesde: null, pausadoEm: atual.rodandoDesde ? agora : (atual.pausadoEm ?? agora), concluindo: true });
+    gravar({
+      ...atual,
+      acumuladoMs,
+      rodandoDesde: null,
+      pausadoEm: atual.rodandoDesde ? agora : (atual.pausadoEm ?? agora),
+      concluindo: true,
+      voltarRodando: !!atual.rodandoDesde,
+    });
+  },
+  /**
+   * Voltar do resumo sem salvar: o relógio fica como estava antes do Concluir. Rodava: volta a contar de onde parou.
+   * Estava pausado (ou na refeição): continua pausado, na mesma pausa (o mentor conta a pausa desde o começo dela).
+   */
+  voltarDaConclusao() {
+    if (!atual?.concluindo) return;
+    if (atual.voltarRodando) return cronometro.retomar();
+    gravar({ ...atual, concluindo: false, voltarRodando: false });
   },
   /** Pausa para almoço ou janta: o Mentor de foco não cobra até o fim do tempo combinado. */
   pausarParaRefeicao(tipo: 'almoco' | 'janta', minutos: number) {
@@ -88,7 +107,7 @@ export const cronometro = {
   },
   retomar() {
     if (!atual || atual.rodandoDesde) return;
-    gravar({ ...atual, rodandoDesde: Date.now(), pausadoEm: null, refeicao: null, concluindo: false });
+    gravar({ ...atual, rodandoDesde: Date.now(), pausadoEm: null, refeicao: null, concluindo: false, voltarRodando: false });
   },
   /** Tira do tempo contado (ex.: os minutos fora do app); nunca deixa negativo. */
   descontar(ms: number) {
