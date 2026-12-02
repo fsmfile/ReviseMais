@@ -5,6 +5,7 @@ import { App } from './App';
 import { emManutencao } from './lib/backend';
 import { Manutencao } from './pages/Manutencao';
 import { enderecoDaQuestaoColada, textoCompartilhado } from './lib/colarQuestao';
+import { iniciarEnvioDoCronometro } from './lib/cronometroServidor';
 import './styles.css';
 import './repaginacao.css';
 
@@ -29,6 +30,9 @@ const atualizar = registerSW({
   },
 });
 void atualizar;
+
+// Registro do cronômetro no banco (para conferir reclamação de tempo que sumiu): src/lib/cronometroServidor.ts.
+if (!emManutencao) iniciarEnvioDoCronometro(__VERSAO__);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>{emManutencao ? <Manutencao /> : <App />}</StrictMode>,

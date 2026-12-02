@@ -170,7 +170,8 @@ export const ROTULO_MOTIVO: Record<Motivo, { icone: string; rotulo: string }> = 
   video: { icone: '📺', rotulo: 'Vídeos e séries' },
   jogos: { icone: '🎮', rotulo: 'Jogos' },
   pausa: { icone: '☕', rotulo: 'Água, café, banheiro' },
-  estudando: { icone: '📖', rotulo: 'Estudando fora do app' },
+  // A tela do celular apagou enquanto a pessoa estudava pelo livro também é "sair do app" (relato de 02/12/2026).
+  estudando: { icone: '📖', rotulo: 'Estudando (fora do app ou com a tela apagada)' },
   outro: { icone: '…', rotulo: 'Outra coisa' },
 };
 

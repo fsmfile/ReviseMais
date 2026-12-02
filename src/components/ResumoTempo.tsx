@@ -60,11 +60,11 @@ export function ResumoTempo() {
           </a>
           <div className="acoes">
             {crono.rodandoDesde ? (
-              <button className="secundario" onClick={() => cronometro.pausar()}>
+              <button className="secundario" onClick={() => cronometro.pausar('resumo de tempo')}>
                 ⏸ Pausar
               </button>
             ) : (
-              <button className="secundario" onClick={() => cronometro.retomar()}>
+              <button className="secundario" onClick={() => cronometro.retomar('resumo de tempo')}>
                 ▶ Continuar
               </button>
             )}

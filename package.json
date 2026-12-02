@@ -13,7 +13,8 @@
     "navegar": "node scripts/navegar.mjs",
     "mascote": "node scripts/gerar-mascote.mjs",
     "monitor:exportar": "node scripts/monitor/rodar.mjs exportar",
-    "monitor:aplicar": "node scripts/monitor/rodar.mjs aplicar"
+    "monitor:aplicar": "node scripts/monitor/rodar.mjs aplicar",
+    "cronometro:log": "node --use-system-ca --env-file=../../Advogando/AdvogandoGame/.env node_modules/vite-node/vite-node.mjs scripts/cronometro-log.ts --"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

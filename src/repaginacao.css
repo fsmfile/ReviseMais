@@ -305,3 +305,13 @@ button.fantasma:hover, .botao.fantasma:hover { background: var(--superficie-2); 
 .item-mesclar:hover { background: var(--superficie-2); }
 .item-mesclar-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
 .item-mesclar-nome { overflow-wrap: anywhere; }
+/* Registro do cronômetro: tempo tirado sempre à vista (com Devolver) e o histórico da sessão recolhido */
+.registro-crono { margin-top: 0.9rem; text-align: left; display: grid; gap: 0.5rem; }
+.desconto-crono { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0; padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--amarelo-fundo); font-size: 0.9rem; }
+.desconto-crono > span { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.registro-crono details summary { cursor: pointer; font-size: 0.88rem; color: var(--texto-suave); }
+.lista-registro { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.25rem; font-size: 0.85rem; }
+.lista-registro li { display: grid; grid-template-columns: auto 1fr auto; gap: 0.6rem; align-items: baseline; padding: 0.2rem 0; border-bottom: 1px solid var(--borda); }
+.lista-registro .registro-hora, .lista-registro .registro-relogio { color: var(--texto-suave); font-variant-numeric: tabular-nums; }
+.lista-registro .registro-texto { min-width: 0; overflow-wrap: anywhere; }
+.desconto-mentor strong { font-variant-numeric: tabular-nums; }

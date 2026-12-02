@@ -2,7 +2,9 @@
 // conversa quando ela volta e lembra das pausas longas. Fica montado em todas as telas.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { casosDoAssunto, pausadoPeloEscritorio, useCatalogoAdvogando, type CatalogoAdvogando } from '../lib/advogando';
-import { cronometro, decorridoSeg, pausaDeDescanso, useCronometro, type EstadoCronometro } from '../lib/cronometro';
+import { cronometro, decorridoSeg, pausaDeDescanso, ultimaVezNaTela, useCronometro, type EstadoCronometro } from '../lib/cronometro';
+import { tempoRodando } from '../lib/diarioCronometro';
+import { relogio as relogioDoCronometro } from '../lib/tempo';
 import { hoje } from '../lib/datas';
 import { contarAFazer } from '../lib/revisoes';
 import { duracaoFalada, falar, type Contexto, type Nivel, type Situacao } from '../lib/foco/falas';
@@ -96,6 +98,10 @@ export function recadoDoMentor(r: Recado) {
 
 interface Retorno {
   ausencia: Ausencia;
+  /** Registro do cronômetro na volta: o desconto mede só o tempo em que o relógio contou de fato. */
+  diario?: EstadoCronometro['diario'];
+  /** Desconto anotado no registro do cronômetro (para devolver) e o relógio antes e depois dele (s). */
+  desconto?: { id: string; antesSeg: number; depoisSeg: number };
   fala: string;
   resposta?: string;
   /** Situação da resposta (o que a pessoa estava fazendo): define a expressão do rosto dela. */
@@ -240,7 +246,9 @@ export function Mentor() {
       const st = lerEstado();
       const c = cronometro.estado();
       if (st.saiuEm) {
-        const inicio = st.saiuEm;
+        // Saiu desta janela, mas estava à vista em outra (app instalado e aba ao mesmo tempo)? A saída começa
+        // na última vez que alguma janela estava à vista.
+        const inicio = Math.max(st.saiuEm, ultimaVezNaTela() ?? 0);
         const fim = Date.now();
         gravarEstado({ ...st, saiuEm: null, sessao: null });
         const min = (fim - inicio) / 60000;
@@ -260,7 +268,7 @@ export function Mentor() {
           const ctx = contexto(c, { min, vez, app: uso?.app });
           const fala = falar('voltou', n, ctx);
           gravarEstado({ ...lerEstado(), ausencias: [...lerEstado().ausencias, ausencia] });
-          const r: Retorno = { ausencia, fala, ctx };
+          const r: Retorno = { ausencia, fala, ctx, diario: c.diario };
           setRetorno(uso?.categoria ? responderCom(r, uso.categoria, n) : r);
           return;
         }
@@ -292,23 +300,29 @@ export function Mentor() {
     };
   }, [nivel, contexto]);
 
-  /** Aplica a resposta: desconta o tempo (se não era estudo) e o mentor reage. */
+  /**
+   * Aplica a resposta: desconta o tempo (se não era estudo) e o mentor reage. Desconta só o que o relógio
+   * contou durante a saída (pelo registro do cronômetro); o desconto fica anotado e pode ser devolvido aqui
+   * ou na tela do cronômetro até a sessão ser salva.
+   */
   function responderCom(r: Retorno, motivo: Motivo, n: Nivel): Retorno {
-    const ms = desconta(motivo) ? r.ausencia.fim - r.ausencia.inicio : 0;
-    if (ms) cronometro.descontar(ms);
-    const ausencia = { ...r.ausencia, motivo, descontadoMs: ms };
+    const { inicio, fim } = r.ausencia;
+    const pedido = desconta(motivo) ? (tempoRodando(r.diario, inicio, fim) ?? fim - inicio) : 0;
+    const d = pedido ? cronometro.descontar(pedido, `mentor: ${ROTULO_MOTIVO[motivo].rotulo}`) : null;
+    const desconto = d ? { id: d.id, antesSeg: d.antesSeg, depoisSeg: d.depoisSeg } : undefined;
+    const ausencia = { ...r.ausencia, motivo, descontadoMs: d?.ms ?? 0 };
     const st = lerEstado();
     gravarEstado({ ...st, ausencias: st.ausencias.map((a) => (a.id === ausencia.id ? ausencia : a)) });
-    return { ...r, ausencia, resposta: falar(SITUACAO_DO_MOTIVO[motivo], n, r.ctx), situacaoResposta: SITUACAO_DO_MOTIVO[motivo] };
+    return { ...r, ausencia, desconto, resposta: falar(SITUACAO_DO_MOTIVO[motivo], n, r.ctx), situacaoResposta: SITUACAO_DO_MOTIVO[motivo] };
   }
 
   const naoDescontar = () => {
-    if (!retorno) return;
-    cronometro.devolver(retorno.ausencia.descontadoMs);
+    if (!retorno?.desconto) return;
+    cronometro.devolver(retorno.desconto.id, 'mentor: não descontar');
     const ausencia = { ...retorno.ausencia, descontadoMs: 0 };
     const st = lerEstado();
     gravarEstado({ ...st, ausencias: st.ausencias.map((a) => (a.id === ausencia.id ? ausencia : a)) });
-    setRetorno({ ...retorno, ausencia });
+    setRetorno({ ...retorno, ausencia, desconto: undefined });
   };
 
   const perfil = nivel ? NIVEIS[nivel as Nivel] : null;
@@ -330,7 +344,7 @@ export function Mentor() {
               <button
                 className="pequeno"
                 onClick={() => {
-                  cronometro.retomar();
+                  cronometro.retomar('recado do mentor');
                   setRecado(null);
                 }}
               >
@@ -367,12 +381,13 @@ export function Mentor() {
                 <Fala className="resposta" papel={papel} expressao={expressaoDoMentor(retorno.situacaoResposta ?? 'motivoOutro', nivel as Nivel)}>
                   {retorno.resposta}
                 </Fala>
-                <p className="pequeno">
-                  {retorno.ausencia.descontadoMs ? (
+                <p className="pequeno desconto-mentor">
+                  {retorno.ausencia.descontadoMs && retorno.desconto ? (
                     <>
-                      ⏱ {duracaoFalada(retorno.ausencia.descontadoMs / 60000)} descontados do cronômetro.{' '}
+                      ⏱ Tirei {duracaoFalada(retorno.ausencia.descontadoMs / 60000)} do cronômetro: ele foi de{' '}
+                      <strong>{relogioDoCronometro(retorno.desconto.antesSeg)}</strong> para <strong>{relogioDoCronometro(retorno.desconto.depoisSeg)}</strong>.{' '}
                       <button className="link" onClick={naoDescontar}>
-                        Não descontar
+                        Devolver (era estudo)
                       </button>
                     </>
                   ) : (

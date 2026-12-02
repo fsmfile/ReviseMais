@@ -12,12 +12,16 @@ import {
 } from '../lib/advogando';
 import { tabelasFaltando } from '../lib/backend';
 import { cronometro, useCronometro } from '../lib/cronometro';
+import { tempoRodando } from '../lib/diarioCronometro';
 import { NAO_SALVOU, responderIntegracao, useEco } from '../lib/ecossistema';
 import { useConfigMentor } from '../lib/foco/mentor';
 import { formatarDuracao } from '../lib/tempo';
 import { formatarData, hoje, rotuloRevisao } from '../lib/datas';
 import { href } from '../lib/rota';
 import { useDados, useIndices } from '../lib/store';
+
+/** Folga antes do tempo do caso: abrir o caso, ler o enunciado, voltar para cá. */
+const MARGEM_DO_CASO = 10 * 60000;
 
 const CHAVE_FEITOS = 'revisemais:advogando-registrados';
 
@@ -75,7 +79,7 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
   const [escolhido, setEscolhido] = useState<string>(sugestoes[0]?.id ?? '');
   const [feito, setFeito] = useState<string | null>(() => (jaRegistrado(busca) ? 'antes' : null));
   /** Minutos tirados do cronômetro, que rodou durante o atendimento (para o tempo não contar duas vezes). */
-  const [descontado, setDescontado] = useState(0);
+  const [descontado, setDescontado] = useState<{ id: string; seg: number } | null>(null);
   const crono = useCronometro();
   const eco = useEco();
   const configMentor = useConfigMentor();
@@ -123,11 +127,18 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
       else if (!plano.estudado || !temSessoes)
         await acoes.registrarEstudo({ assunto_id: alvo.assunto.id, data, percentual: pct, questoes: r.total, observacao, substituirPendentes: plano.estudado });
     });
-    // O cronômetro do EstudeMais rodou durante o atendimento? O tempo já entrou pela sessão do Advogando.
+    // O cronômetro do EstudeMais rodou durante o atendimento? Esse tempo já entrou pela sessão do Advogando.
+    // Tira só o que o relógio contou com o EstudeMais fora da tela no período do caso (pelo registro do
+    // cronômetro). Antes tirava o tempo do caso inteiro só por o relógio estar rodando agora, e zerava o
+    // cronômetro de quem começou a estudar depois do caso (relato de 02/12/2026). Sem registro, não tira:
+    // melhor contar duas vezes do que apagar estudo.
     const c = cronometro.estado();
-    if (temSessoes && r.segundos && c?.rodandoDesde) {
-      cronometro.descontar(r.segundos * 1000);
-      setDescontado(r.segundos);
+    if (temSessoes && r.segundos && c) {
+      const agora = Date.now();
+      const rodouFora = tempoRodando(c.diario, agora - r.segundos * 1000 - MARGEM_DO_CASO, agora, { soFora: true }) ?? 0;
+      const ms = Math.min(r.segundos * 1000, rodouFora);
+      const d = ms >= 60000 ? cronometro.descontar(ms, `advogando: ${r.titulo}`) : null;
+      if (d) setDescontado({ id: d.id, seg: Math.round(d.ms / 1000) });
     }
     marcarRegistrado(busca);
     setFeito(alvo.assunto.id);
@@ -169,9 +180,18 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
               {prox ? `Próxima: ${rotuloRevisao(prox.tipo).toLowerCase()}, em ${formatarData(prox.data_prevista)}.` : 'Sem revisão pendente.'}
             </p>
           )}
-          {descontado > 0 && crono && (
+          {descontado && crono && (
             <p className="pequeno">
-              ⏱ O cronômetro de {crono.materia} estava rodando durante o atendimento: tirei {formatarDuracao(descontado)} dele, que já entraram pelo escritório.
+              ⏱ O cronômetro de {crono.materia} estava rodando durante o atendimento: tirei {formatarDuracao(descontado.seg)} dele, que já entraram pelo escritório.{' '}
+              <button
+                className="link"
+                onClick={() => {
+                  cronometro.devolver(descontado.id, 'tela do resultado do Advogando');
+                  setDescontado(null);
+                }}
+              >
+                Devolver
+              </button>
             </p>
           )}
           {voltarAoCrono && (
@@ -179,7 +199,7 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
           )}
           <div className="acoes">
             {voltarAoCrono && (
-              <button onClick={() => cronometro.retomar()}>▶ Continuar o cronômetro</button>
+              <button onClick={() => cronometro.retomar('volta do Advogando')}>▶ Continuar o cronômetro</button>
             )}
             {ctx && (
               <a className={`botao ${voltarAoCrono ? 'secundario' : ''}`} href={href({ tela: 'plano', id: ctx.plano.id, assunto: ctx.assunto.id })}>

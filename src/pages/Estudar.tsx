@@ -4,7 +4,8 @@ import { cronometro, useCronometro, useDecorrido, type EstadoCronometro } from '
 import { curtoRevisao, formatarData, hoje } from '../lib/datas';
 import { href, ir } from '../lib/rota';
 import { useDados, useIndices } from '../lib/store';
-import { duracaoDoFormulario, relogio, TIPOS_ESTUDO } from '../lib/tempo';
+import { duracaoDoFormulario, formatarDuracao, relogio, TIPOS_ESTUDO } from '../lib/tempo';
+import { descontosAtivos, textoDoEvento } from '../lib/diarioCronometro';
 import type { TipoEstudo } from '../lib/types';
 import { recadoDoMentor, montarContexto, nivelEfetivo, nomeDoCobrador, papelDoCobrador } from '../components/Mentor';
 import { Rosto } from '../components/Rosto';
@@ -114,7 +115,8 @@ function FinalizarSessao({
   escolha: Escolha;
   segundos: number;
   manual?: boolean;
-  aoSalvar: () => void;
+  /** Recebe a duração gravada na sessão (s). */
+  aoSalvar: (duracaoSeg: number) => void;
   aoCancelar?: () => void;
 }) {
   const { acoes, executar } = useDados();
@@ -197,7 +199,7 @@ function FinalizarSessao({
     });
     travado.current = false;
     setSalvando(false);
-    if (ok) aoSalvar();
+    if (ok) aoSalvar(dur);
     else setErro(feito.current.sessao ? 'A sessão foi salva, mas faltou uma parte. Toque em Salvar sessão de novo.' : 'Não foi possível salvar. Toque em Salvar sessão de novo.');
   };
 
@@ -303,11 +305,11 @@ function CronometroAtivo({ estado }: { estado: EstadoCronometro }) {
       {!concluindo ? (
         <div className="acoes centralizado">
           {estado.rodandoDesde ? (
-            <button className="secundario grande" onClick={() => cronometro.pausar()}>
+            <button className="secundario grande" onClick={() => cronometro.pausar('tela do cronômetro')}>
               ⏸ Pausar
             </button>
           ) : (
-            <button className="secundario grande" onClick={() => cronometro.retomar()}>
+            <button className="secundario grande" onClick={() => cronometro.retomar('tela do cronômetro')}>
               ▶ Continuar
             </button>
           )}
@@ -323,13 +325,54 @@ function CronometroAtivo({ estado }: { estado: EstadoCronometro }) {
           escolha={escolha}
           segundos={Math.max(seg, 60)}
           aoCancelar={() => cronometro.voltarDaConclusao()}
-          aoSalvar={() => {
-            cronometro.descartar();
+          aoSalvar={(dur) => {
+            cronometro.salvou(dur);
             ir({ tela: 'historico' });
           }}
         />
       )}
+      <RegistroCronometro estado={estado} />
     </section>
+  );
+}
+
+const hora = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * O que mexeu neste cronômetro (relato de 02/12/2026: "zerou o tempo, ela nem lembra o tempo que estava").
+ * Tempo tirado (pelo mentor ou pelo Advogando) fica sempre à vista e pode ser devolvido até salvar a sessão;
+ * o registro completo fica recolhido logo abaixo.
+ */
+function RegistroCronometro({ estado }: { estado: EstadoCronometro }) {
+  const diario = estado.diario ?? [];
+  if (!diario.length) return null;
+  const ativos = descontosAtivos(diario);
+  return (
+    <div className="registro-crono">
+      {ativos.map((d) => (
+        <p key={d.id} className="desconto-crono" role="status">
+          <span>
+            ⏱ Às {hora(d.em)} saiu {formatarDuracao((d.ms ?? 0) / 1000)} deste cronômetro{d.origem ? ` (${d.origem})` : ''}
+            {d.antesSeg != null ? `: ele foi de ${relogio(d.antesSeg)} para ${relogio(d.seg)}.` : '.'}
+          </span>
+          <button className="secundario pequeno" onClick={() => cronometro.devolver(d.id, 'tela do cronômetro')}>
+            Devolver
+          </button>
+        </p>
+      ))}
+      <details>
+        <summary>Registro deste cronômetro</summary>
+        <ol className="lista-registro">
+          {[...diario].reverse().map((ev) => (
+            <li key={ev.id}>
+              <span className="registro-hora">{hora(ev.em)}</span>
+              <span className="registro-texto">{textoDoEvento(ev, (seg) => formatarDuracao(seg))}</span>
+              <span className="registro-relogio">{ev.estimado ? '—' : relogio(ev.seg)}</span>
+            </li>
+          ))}
+        </ol>
+      </details>
+    </div>
   );
 }
 
@@ -498,11 +541,11 @@ export function BarraCronometro() {
         <span className="barra-crono-materia">{estado.materia}</span>
       </a>
       {estado.rodandoDesde ? (
-        <button className="secundario pequeno" onClick={() => cronometro.pausar()} aria-label="Pausar">
+        <button className="secundario pequeno" onClick={() => cronometro.pausar('barra')} aria-label="Pausar">
           ⏸
         </button>
       ) : (
-        <button className="secundario pequeno" onClick={() => cronometro.retomar()} aria-label="Continuar">
+        <button className="secundario pequeno" onClick={() => cronometro.retomar('barra')} aria-label="Continuar">
           ▶
         </button>
       )}

@@ -98,7 +98,9 @@ ou Linha-dura (😤, 3 min). Pausas curtas (água, café) passam sem comentário
   e cuide da concordância com a matéria ("Direito Civil" é masculino). O teste `foco.test.ts` pega {variável} sem valor.
 - `src/lib/foco/mentor.ts`: níveis, configuração, saídas registradas e placar. `src/components/Mentor.tsx`: percebe a saída
   e a volta (evento `visibilitychange`; a saída fica gravada, então funciona mesmo se o celular fechar a página), pergunta
-  "onde você estava?", desconta do cronômetro o que não era estudo (com "Não descontar") e lembra das pausas longas.
+  "onde você estava?", desconta do cronômetro o que não era estudo (mostrando o relógio antes e depois, com "Devolver") e
+  lembra das pausas longas. A tela do celular apagar também é "sair do app": por isso a opção "Estudando (fora do app ou
+  com a tela apagada)". O desconto mede só o tempo em que o relógio contou (registro do cronômetro, abaixo).
 - Pausa para almoço (11h às 15h) e janta (18h às 22h) aparecem na tela do cronômetro só nesses horários; durante elas o
   mentor fica quieto (`cronometro.pausarParaRefeicao`).
 - **Recado no celular com o app fechado** (`src/lib/foco/avisos.ts`, `public/sw-avisos.js`): usa o **mesmo servidor de
@@ -135,7 +137,29 @@ Detalhes e passo a passo do dono: `docs/ECOSSISTEMA.md` no repositório do Advog
 - Teste de navegador sem Supabase: `window.__ECO_TESTE__ = true` (via `addInitScript`) usa `localStorage`
   (`revisemais:eco-teste`) para simular o Advogando.
 - **Tempo em dobro:** ir para o Advogando pelos botões daqui pausa o cronômetro (`pausarParaOEscritorio`); se ele rodou
-  durante o atendimento, o registro do resultado desconta o tempo que já entrou pela sessão do escritório.
+  durante o atendimento, o registro do resultado desconta o tempo que já entrou pela sessão do escritório. Só desconta o
+  que o relógio contou com o EstudeMais fora da tela no período do caso (pelo registro do cronômetro); sem registro, não
+  desconta. Antes tirava o caso inteiro sempre que o relógio estava rodando e zerava quem começou a estudar depois do caso.
+
+## Registro do cronômetro (02/12/2026)
+
+Relatos de uma usuária: "ao salvar e voltar está inconsistente" (30/11) e "zerou o tempo do cronômetro, ela nem lembra o
+tempo que estava; continuou com a matéria e o 'desde 12:06'" (02/12). Só o desconto (do Mentor ou do Advogando) muda o
+tempo sem mudar o "desde"; ele levava o relógio a zero sem rastro. Regra desde então: **o cronômetro nunca perde tempo
+sem a pessoa ver, e tudo que mexe nele fica registrado e pode ser desfeito até salvar.**
+
+- `src/lib/diarioCronometro.ts`: o registro (`diario` dentro do estado do cronômetro): começou, pausou, continuou (com a
+  origem do toque), resumo, refeição, saiu e voltou ao app (inclui a tela apagar), descontou (antes, depois, quem pediu),
+  devolveu, salvou, descartou. `tempoRodando` mede quanto o relógio contou num intervalo (opcional: só fora da tela).
+- `src/lib/cronometro.ts`: toda mudança relê o estado guardado antes de gravar (`fresco`: outra janela pode ter mudado; a
+  cópia velha por cima apagaria tempo). `descontar(ms, origem)` devolve o id; `devolver(id)` devolve uma vez só.
+  Janela à vista marca presença (`revisemais:cronometro-visto`): a saída de uma janela não conta o tempo em outra.
+- Tela Estudar: desconto ativo fica sempre à vista com "Devolver"; "Registro deste cronômetro" (recolhido) lista tudo.
+- **No banco:** `src/lib/cronometroServidor.ts` envia cada evento para `cronometro_eventos` (migração `0009`), com fila no
+  aparelho (até 1000) enquanto não houver conta, rede ou tabela. Para conferir uma reclamação:
+  `npm run cronometro:log -- <começo do e-mail> [AAAA-MM-DD]` (precisa do token do Supabase válido).
+- Teste de navegador: Python Playwright (msedge) no app em modo local, preparando `revisemais:cronometro` com `diario` e
+  `revisemais:mentor-estado` com `saiuEm`; recarregar a página dispara o "onde você estava?".
 
 ## Revisões a fazer e assuntos repetidos (18/11/2026)
 

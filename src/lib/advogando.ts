@@ -127,7 +127,7 @@ const CHAVE_PAUSA = 'revisemais:pausado-pelo-escritorio';
 export function pausarParaOEscritorio() {
   const c = cronometro.estado();
   if (!c?.rodandoDesde) return;
-  cronometro.pausar();
+  cronometro.pausar('ida ao Advogando');
   try {
     localStorage.setItem(CHAVE_PAUSA, c.iniciadoEm);
   } catch {
