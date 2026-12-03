@@ -48,7 +48,9 @@ Sem a tabela (migração não rodada), o app avisa na tela e o resto segue igual
 3. `npm run monitor:aplicar -- --todos --simular` valida sem gravar. `npm run monitor:aplicar -- --todos` grava.
 4. O resumo para o dono sai da skill.
 
-Os scripts usam a chave de acesso total do `.env` do AdvogandoGame (`TOKEN_SUPABASE_FULLACCESS_ESTUDEMAIS_ADVOGANDO`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_JWK`), achado em `../../Advogando/AdvogandoGame/.env` ou pela variável `MONITOR_ENV`, e `--use-system-ca` (a rede da empresa intercepta TLS). **Nada imprime chaves.** A pasta `monitor/` está no `.gitignore`: são dados pessoais e nunca vão para o git.
+Os scripts usam o token do Supabase e as chaves de aviso do `.env` do AdvogandoGame (`TOKEN_SUPABASE_FULLACCESS_ESTUDEMAIS_ADVOGANDO`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_JWK`), achado em `../../Advogando/AdvogandoGame/.env` ou pela variável `MONITOR_ENV`, e `--use-system-ca` (a rede da empresa intercepta TLS). **Nada imprime chaves.** A pasta `monitor/` está no `.gitignore`: são dados pessoais e nunca vão para o git.
+
+**O token do Supabase (desde 02/12/2026):** `TOKEN_SUPABASE_FULLACCESS_ESTUDEMAIS_ADVOGANDO` é o token `estudemais-monitor`, restrito ao projeto EstudeMais e à permissão Database (leitura e escrita), sem validade. Apesar do nome, não tem acesso total. O anterior expirou em 20/11/2026 e, por 12 dias, toda checagem deu `Supabase 401: Invalid access token`. Essa falha não conta tentativa nem gera `DESISTIU`: só aparece em `monitor/logs/AAAA-MM-DD_avisos.log` e em `ultima-checagem.txt`, e as questões novas ficam sem comentário em silêncio. Se voltar o 401, veja `supabase.com/dashboard/account/tokens` e crie outro pelo procedimento de `Persona/EstudeMais/migracao-supabase/LEIA-ME.md` (seção "Criar um token novo"; pasta fora do git).
 
 ### O que o `aplicar` faz
 
