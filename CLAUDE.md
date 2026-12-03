@@ -1,7 +1,7 @@
 # EstudeMais (repositório ReviseMais) — instruções para o Claude
 
 App (PWA) **EstudeMais** (antigo ReviseMais) de estudos para concursos jurídicos: React + TypeScript + Vite, Supabase (login/dados), publicado na Vercel
-(projeto `revisemaisconcursos`, endereço atual https://estudemais-wheat.vercel.app; o antigo revisemaisconcursos.vercel.app pode continuar ativo) a partir do ramo **`main`** deste repositório.
+(projeto `estudemais`, antes `revisemaisconcursos`; endereço atual https://estudemais-wheat.vercel.app; o antigo revisemaisconcursos.vercel.app pode continuar ativo) a partir do ramo **`main`** deste repositório.
 Textos da interface e do código em português do Brasil. O nome exibido é "EstudeMais" (ícone: M em destaque com selo "+");
 as chaves internas (`revisemais:*` no localStorage, UIDs do calendário) continuam com o nome antigo para não perder dados.
 
@@ -9,6 +9,12 @@ as chaves internas (`revisemais:*` no localStorage, UIDs do calendário) continu
 
 - A Vercel publica o ramo `main`. Todo trabalho concluído deve ser enviado ao `main` (e ao `claude/revisemais-inicial`,
   que acompanha o `main`): `git push origin HEAD:main HEAD:claude/revisemais-inicial`.
+- Push só de documentação **não publica** (desde 03/12/2026): o `ignoreCommand` do `vercel.json` roda
+  `scripts/vercel-pular-build.mjs`, que compara com o commit da última publicação do ramo e cancela o build quando só mudou
+  `docs/` ou `.md` fora de `src/`, `public/` e `api/`. Motivo: todo build vira versão nova e o app instalado recarrega a
+  página sozinho de quem está estudando. Na Vercel essa publicação aparece como "Canceled" e o site fica na versão anterior;
+  o texto vai junto no próximo push com código. Para publicar mesmo assim: "Redeploy" no painel, desmarcando
+  "Use project's Ignore Build Step".
 - O rodapé do app mostra a versão publicada (commit). Se o usuário relatar comportamento antigo, peça a versão do rodapé
   e compare com o último commit do `main` antes de investigar o código.
 - Atenção: na primeira importação a Vercel tinha criado uma cópia do projeto (`fsmfile/revisemaisconcursos`) e publicava
