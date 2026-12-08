@@ -17,16 +17,18 @@ O nome do personagem fica numa constante só: `PERSONAGEM` em `src/lib/questoes.
 - **Aviso no celular** quando o Monitor comenta, pelo mesmo mecanismo de notificação do Mentor de foco. O título é "Monitor" e o texto na voz dele ("Comentei sua questão de <matéria>." ou "Comentei N questões suas."). `scripts/monitor/aviso.ts` monta o conteúdo, que leva `papel: 'monitor'` e `expressao` (`pensando` para uma questão, `surpreso` para várias); o service worker usa os dois para o ícone `/mascote/monitor-<expressao>.png` e o selo `/mascote/badge.png`. Aviso antigo, sem esses campos, continua aparecendo, com o Mentor neutro. Ver `docs/MASCOTE.md`.
   - **Onde a pessoa liga o aviso:** no cartão "Aguardando o Monitor" da questão pendente (`src/components/AvisoDoMonitor.tsx`), que é a tela que abre logo depois de cadastrar. Botão "Avisar neste aparelho" (pede a permissão, inscreve e grava a inscrição na conta); se já está ligado, diz isso; no iPhone fora da Tela de Início, ensina a instalar; bloqueado ou sem suporte, explica. "Ligado" só aparece quando a linha está em `inscricoes_push` **conferida no banco** (`inscricaoNaConta` lê de volta: a função `registrar_inscricao` não grava nada sem conta e não dá erro). Até 18/11/2026 só a tela do Mentor de foco pedia a permissão, e quem só cadastrava questão nunca era avisado.
   - "0 aviso(s) enviado(s)" no `aplicar` quase sempre é a pessoa sem linha em `inscricoes_push`: confira no banco antes de achar que é defeito.
+- **O que não é estudo** (desde 08/12/2026; desenho em `docs/superpowers/specs/2026-12-08-monitor-fora-do-estudo-design.md`): o Monitor decide primeiro se a questão e a pergunta são de estudo. Questão que não é ("qual o melhor dia para ir a Búzios?") fica **Não comentada**: o detalhe diz "Isto não parece uma questão de estudo, então o Monitor não comentou.", sem aviso no celular e sem caderno. Pergunta que não é ("qual seu nome?", "quem está respondendo aí?") fica sem resposta, com "Esta pergunta não é sobre estudo, então o Monitor não respondeu.", e o comentário da questão sai normal. Nos dois casos a pessoa ganha uma **marca** (tabela `marcas_monitor`), que ela não vê; o app não diz que houve registro. Pergunta de estudo de outro assunto (usucapião numa questão de prescrição) continua respondida e não marca. Na dúvida, é estudo. A punição ainda não existe: a tabela já permite contar por pessoa.
 - **O rosto do Monitor** aparece no comentário, na resposta à pergunta (balão; `surpreso` quando a pergunta é de outro assunto), na lista (questão nova) e na tela de "Sua primeira questão".
 
-## Banco (migração `supabase/migrations/0006_questoes.sql`, já rodada no projeto `xqojqdxbvndzftpbpdmy`)
+## Banco (migrações `0006_questoes.sql` e `0010_marcas_monitor.sql`, já rodadas no projeto `xqojqdxbvndzftpbpdmy`)
 
 Todas com RLS "dono" (`user_id = auth.uid()`); a migração pode rodar mais de uma vez.
 
 | Tabela | Para quê |
 | --- | --- |
-| `questoes` | A questão, o que marcou, o gabarito informado, o texto da pessoa, a `pergunta` para o Monitor, `status` (`pendente` ou `comentada`), `comentario_monitor` (jsonb, formato em `scripts/monitor/esquema.ts`), `comentada_em`, `lida_em`. |
+| `questoes` | A questão, o que marcou, o gabarito informado, o texto da pessoa, a `pergunta` para o Monitor, `status` (`pendente`, `comentada` ou `nao_comentada`), `comentario_monitor` (jsonb, formato em `scripts/monitor/esquema.ts`), `comentada_em`, `lida_em`. |
 | `aprendizados` | A "memória": uma ideia curta e exata por linha, com `fonte`, `questoes` (ids das questões a que se liga) e `origem` (`voce` ou `monitor`). |
+| `marcas_monitor` | Uma linha por questão ou pergunta que não era estudo: `user_id`, `questao_id` (fica mesmo se a questão for apagada), `alvo` (`questao` ou `pergunta`), `tipo` (`sobre_o_monitor`, `fora_do_estudo`, `tentativa_de_manipular`), `texto` (como estava, até 500 caracteres), `motivo` (do agente) e `criada_em`. **RLS ligado e nenhuma regra:** quem usa o app não lê nem grava; só o Monitor, com o token do dono. Some se a conta for apagada. Contar: `select user_id, count(*) from public.marcas_monitor group by 1`. Marca injusta: apague a linha. |
 | `inscricoes_push` | A inscrição **completa** de notificação do aparelho (`endpoint`, `p256dh`, `auth`, `app`). O app grava ao inscrever (`src/lib/foco/avisos.ts`). É o que permite mandar aviso **com texto**. |
 
 Sem a tabela (migração não rodada), o app avisa na tela e o resto segue igual.
@@ -55,14 +57,15 @@ Os scripts usam o token do Supabase e as chaves de aviso do `.env` do AdvogandoG
 ### O que o `aplicar` faz
 
 - Recusa o item sem fonte, com letra inexistente, com alternativas que contradizem a resposta, quando não confere sem explicar, ou de questão que já não está pendente. Os recusados vão para `monitor/rejeitados/`.
-- Se a pessoa fez uma pergunta, recusa o comentário sem `resposta_pergunta`. A resposta exige `relacionada` (true ou false), `resposta` útil e ao menos uma fonte; se `relacionada` é false, exige também `por_que` (o que a questão de fato cobrava e por que não trata do assunto). Sem pergunta, o campo é opcional.
+- Item com `fora_do_estudo` (passo 0 do agente): alvo `questao` não leva `comentario` e vira `status = 'nao_comentada'` (sem aviso, sem caderno); alvo `pergunta` só vale se a questão tem pergunta, não leva `resposta_pergunta` e o comentário é gravado com `pergunta_fora_do_estudo: true`. Nos dois, grava a marca em `marcas_monitor`. O resumo conta não comentadas e marcas.
+- Se a pessoa fez uma pergunta de estudo, recusa o comentário sem `resposta_pergunta`. A resposta exige `relacionada` (true ou false), `resposta` útil e ao menos uma fonte; se `relacionada` é false, exige também `por_que` (o que a questão de fato cobrava e por que não trata do assunto). Sem pergunta, o campo é opcional.
 - Grava `comentario_monitor`, `status = 'comentada'` e `comentada_em` (só se ainda estiver pendente).
 - Guarda os aprendizados novos (exige `fonte`, até 400 caracteres) e **não repete**: se o texto (sem acento, caixa e pontuação) já existe no caderno da pessoa, só liga à questão. Os `aprendizados_existentes` que o agente apontar também são ligados.
 - Manda **um aviso por pessoa** a cada aparelho inscrito (`web-push`, com a chave privada VAPID vinda do campo `d` do JWK). Inscrição que responde 404 ou 410 é apagada. O Service Worker (`public/sw-avisos.js`) mostra o título e o texto e abre a questão ao tocar.
 
 ### Esquema da saída dos agentes
 
-Está comentado no topo de `scripts/monitor/esquema.ts` e no `.claude/agents/monitor.md`. Resumo: `{ lote, itens: [{ questao_id, user_id, comentario: { versao: 1, resposta_oficial: { letra, confere: true | false | "duvida", observacao? }, alternativas: [{ letra, correta, explicacao }], sobre_o_que_voce_escreveu: { acertou, ajustar, faltou }, complemento, parecidas: [{ questao_id, motivo }], fontes: [{ referencia, url? }], duvida?, resposta_pergunta?: { relacionada, resposta, por_que?, fontes } }, aprendizados_existentes: [id], aprendizados_novos: [{ texto, fonte, assunto_id? }] }] }`.
+Está comentado no topo de `scripts/monitor/esquema.ts` e no `.claude/agents/monitor.md`. Resumo: `{ lote, itens: [{ questao_id, user_id, comentario: { versao: 1, resposta_oficial: { letra, confere: true | false | "duvida", observacao? }, alternativas: [{ letra, correta, explicacao }], sobre_o_que_voce_escreveu: { acertou, ajustar, faltou }, complemento, parecidas: [{ questao_id, motivo }], fontes: [{ referencia, url? }], duvida?, resposta_pergunta?: { relacionada, resposta, por_que?, fontes } }, aprendizados_existentes: [id], aprendizados_novos: [{ texto, fonte, assunto_id? }], fora_do_estudo?: { alvo: "questao" | "pergunta", tipo, motivo } }] }`. Com `fora_do_estudo.alvo = "questao"`, o item não tem `comentario`.
 
 ## Custo
 
@@ -70,7 +73,7 @@ Cada questão gasta tokens do dono (pesquisa nas fontes, explicação de cada al
 
 ## LGPD e termos de uso
 
-O texto que a pessoa escreve (enunciado, respostas, o que estudou) é **processado por IA, do lado do autor**, para gerar o comentário. Antes de vender, os termos de uso e a política de privacidade precisam dizer isso com clareza: o que é enviado, que é um serviço de IA, para que serve, por quanto tempo fica guardado e como apagar (a pessoa pode apagar a questão enquanto pendente; o apagamento da conta apaga tudo por `on delete cascade`). Os dados exportados ficam em `monitor/` no PC do dono (fora do git); apague os lotes depois de aplicar (a skill move os aplicados para `monitor/aplicados/`; limpe a pasta de tempos em tempos). Enquanto os termos não existem, só pessoas que o dono conhece devem usar.
+O texto que a pessoa escreve (enunciado, respostas, o que estudou) é **processado por IA, do lado do autor**, para gerar o comentário. Antes de vender, os termos de uso e a política de privacidade precisam dizer isso com clareza: o que é enviado, que é um serviço de IA, para que serve, por quanto tempo fica guardado e como apagar (a pessoa pode apagar a questão enquanto pendente; o apagamento da conta apaga tudo por `on delete cascade`). Os dados exportados ficam em `monitor/` no PC do dono (fora do git); apague os lotes depois de aplicar (a skill move os aplicados para `monitor/aplicados/`; limpe a pasta de tempos em tempos). Os termos também precisam dizer que **perguntas e questões que não são de estudo ficam registradas** (`marcas_monitor`) e podem levar a limite ou bloqueio do Monitor. Enquanto os termos não existem, só pessoas que o dono conhece devem usar.
 
 ## Limites conhecidos
 
