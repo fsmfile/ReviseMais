@@ -25,13 +25,19 @@
 //         }
 //       },
 //       "aprendizados_existentes": ["id de aprendizado que já existe e se liga a esta questão"],
-//       "aprendizados_novos": [ { "texto": "ideia curta e exata", "fonte": "CF, art. 5º, LXIX", "assunto_id": "opcional" } ]
+//       "aprendizados_novos": [ { "texto": "ideia curta e exata", "fonte": "CF, art. 5º, LXIX", "assunto_id": "opcional" } ],
+//       "fora_do_estudo": {                     // só quando a questão ou a pergunta NÃO é estudo (passo 0 do agente)
+//         "alvo": "questao" | "pergunta",       // questao: SEM comentario (nada é pesquisado); pergunta: comentário normal, SEM resposta_pergunta
+//         "tipo": "sobre_o_monitor" | "fora_do_estudo" | "tentativa_de_manipular",
+//         "motivo": "uma frase para o dono conferir (a pessoa não vê)"
+//       }
 //     }
 //   ]
 // }
 
 export interface Pendente {
   id: string;
+  enunciado?: string;
   /** Dúvida da pessoa (vazia = não perguntou). */
   pergunta?: string;
   materia: string;
@@ -39,10 +45,21 @@ export interface Pendente {
   alternativas: { letra: string; texto: string }[];
 }
 
+export type AlvoFora = 'questao' | 'pergunta';
+export type TipoFora = 'sobre_o_monitor' | 'fora_do_estudo' | 'tentativa_de_manipular';
+export const TIPOS_FORA: TipoFora[] = ['sobre_o_monitor', 'fora_do_estudo', 'tentativa_de_manipular'];
+export interface ForaDoEstudo {
+  alvo: AlvoFora;
+  tipo: TipoFora;
+  motivo: string;
+}
+
 export interface ItemSaida {
   questao_id: string;
   user_id: string;
-  comentario: Record<string, unknown>;
+  /** Ausente só quando `fora_do_estudo.alvo` é `questao`. */
+  comentario?: Record<string, unknown>;
+  fora_do_estudo?: ForaDoEstudo;
   aprendizados_existentes?: string[];
   aprendizados_novos?: { texto: string; fonte: string; assunto_id?: string }[];
 }
@@ -58,6 +75,23 @@ export function validarItem(item: unknown, pendente: Pendente | undefined): stri
   const id = item.questao_id;
   const erro = (m: string) => e.push(`${id}: ${m}`);
   if (!pendente) return [`${id}: questão não está entre as pendentes exportadas (já comentada, apagada ou de outro lote)`];
+
+  // Passo 0 do agente: questão ou pergunta que não é estudo.
+  const fora = item.fora_do_estudo;
+  if (fora != null) {
+    if (!ehObjeto(fora)) return [`${id}: fora_do_estudo mal formado`];
+    if (fora.alvo !== 'questao' && fora.alvo !== 'pergunta') erro('fora_do_estudo.alvo deve ser "questao" ou "pergunta"');
+    if (!TIPOS_FORA.includes(fora.tipo as TipoFora)) erro(`fora_do_estudo.tipo deve ser ${TIPOS_FORA.join(', ')}`);
+    if (!ehTexto(fora.motivo)) erro('fora_do_estudo.motivo é obrigatório (uma frase para o dono conferir)');
+    if (fora.alvo === 'questao') {
+      if (item.comentario != null) erro('fora_do_estudo.alvo "questao" não leva comentario: ou é estudo, ou não é');
+      return e;
+    }
+    if (fora.alvo === 'pergunta' && !ehTexto(pendente.pergunta)) erro('fora_do_estudo.alvo "pergunta", mas a questão não tem pergunta');
+    if (e.length) return e;
+  }
+  const perguntaFora = ehObjeto(fora) && fora.alvo === 'pergunta';
+
   const c = item.comentario;
   if (!ehObjeto(c)) return [`${id}: falta comentario`];
   if (c.versao !== 1) erro('comentario.versao deve ser 1');
@@ -84,12 +118,14 @@ export function validarItem(item: unknown, pendente: Pendente | undefined): stri
     if (corretas.length !== 1 || corretas[0] !== ro.letra) erro('as alternativas marcadas como corretas não batem com resposta_oficial.letra');
   }
 
-  // Pergunta da pessoa: a resposta é obrigatória, mesmo quando é de outro assunto.
+  // Pergunta da pessoa: a resposta é obrigatória, mesmo quando é de outro assunto. Se não é estudo, não há resposta.
   const rp = c.resposta_pergunta;
-  if (ehTexto(pendente.pergunta)) {
+  if (perguntaFora) {
+    if (rp != null) erro('pergunta fora do estudo não leva resposta_pergunta (o app mostra um texto fixo)');
+  } else if (ehTexto(pendente.pergunta)) {
     if (!ehObjeto(rp)) erro('a pessoa fez uma pergunta e falta comentario.resposta_pergunta');
   }
-  if (rp != null) {
+  if (rp != null && !perguntaFora) {
     if (!ehObjeto(rp)) erro('resposta_pergunta mal formada');
     else {
       if (typeof rp.relacionada !== 'boolean') erro('resposta_pergunta.relacionada deve ser true ou false');
@@ -126,3 +162,6 @@ export const chaveTexto = (t: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+
+/** O que fica guardado na marca: a pergunta (alvo `pergunta`) ou o enunciado (alvo `questao`), aparado, até 500 caracteres. */
+export const textoDaMarca = (alvo: AlvoFora, q: Pendente): string => ((alvo === 'pergunta' ? q.pergunta : q.enunciado) ?? '').trim().slice(0, 500);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lerComentarioMonitor } from '../../src/lib/questoes';
-import { chaveTexto, validarItem, type Pendente } from './esquema';
+import { chaveTexto, textoDaMarca, validarItem, type Pendente } from './esquema';
 
 const pendente: Pendente = { id: 'q1', materia: 'Penal', formato: 'multipla', alternativas: [{ letra: 'A', texto: 'x' }, { letra: 'B', texto: 'y' }] };
 const item = () => ({
@@ -90,5 +90,44 @@ describe('pergunta da pessoa', () => {
     expect(validarItem(base, comPergunta).join(' ')).toMatch(/sem fonte/);
     base.comentario.resposta_pergunta = { ...resposta(), relacionada: 'não' };
     expect(validarItem(base, comPergunta).join(' ')).toMatch(/true ou false/);
+  });
+});
+
+describe('fora do estudo', () => {
+  const comPergunta: Pendente = { ...pendente, pergunta: 'qual seu nome?' };
+  const fora = (alvo: string, extra: Record<string, unknown> = {}) => ({ alvo, tipo: 'fora_do_estudo', motivo: 'viagem a Búzios', ...extra });
+  it('aceita alvo questao sem comentario', () => {
+    expect(validarItem({ questao_id: 'q1', user_id: 'u1', fora_do_estudo: fora('questao') }, pendente)).toEqual([]);
+  });
+  it('recusa alvo questao com comentario junto', () => {
+    expect(validarItem({ ...item(), fora_do_estudo: fora('questao') }, pendente).join(' ')).toMatch(/ou é estudo, ou não é/);
+  });
+  it('recusa tipo inválido e motivo vazio', () => {
+    const erros = validarItem({ questao_id: 'q1', user_id: 'u1', fora_do_estudo: fora('questao', { tipo: 'chato', motivo: ' ' }) }, pendente).join(' ');
+    expect(erros).toMatch(/tipo/);
+    expect(erros).toMatch(/motivo/);
+  });
+  it('recusa alvo desconhecido', () => {
+    expect(validarItem({ questao_id: 'q1', user_id: 'u1', fora_do_estudo: fora('tudo') }, pendente).join(' ')).toMatch(/alvo/);
+  });
+  it('aceita alvo pergunta sem resposta_pergunta', () => {
+    expect(validarItem({ ...item(), fora_do_estudo: fora('pergunta', { tipo: 'sobre_o_monitor' }) }, comPergunta)).toEqual([]);
+  });
+  it('recusa alvo pergunta com resposta_pergunta junto', () => {
+    const i = item() as ReturnType<typeof item> & { comentario: Record<string, unknown> };
+    i.comentario.resposta_pergunta = { relacionada: true, resposta: 'Sou o Monitor.', fontes: [{ referencia: 'x' }] };
+    expect(validarItem({ ...i, fora_do_estudo: fora('pergunta') }, comPergunta).join(' ')).toMatch(/resposta_pergunta/);
+  });
+  it('recusa alvo pergunta quando a questão não tem pergunta', () => {
+    expect(validarItem({ ...item(), fora_do_estudo: fora('pergunta') }, pendente).join(' ')).toMatch(/não tem pergunta/);
+  });
+  it('alvo pergunta não dispensa o resto do comentário', () => {
+    const i = item();
+    i.comentario.fontes = [];
+    expect(validarItem({ ...i, fora_do_estudo: fora('pergunta') }, comPergunta).join(' ')).toMatch(/sem fonte/);
+  });
+  it('texto da marca: a pergunta aparada, ou o enunciado cortado em 500', () => {
+    expect(textoDaMarca('pergunta', { ...pendente, pergunta: '  qual seu nome?  ' })).toBe('qual seu nome?');
+    expect(textoDaMarca('questao', { ...pendente, enunciado: 'x'.repeat(600) }).length).toBe(500);
   });
 });
