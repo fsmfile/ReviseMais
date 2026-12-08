@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { lit, sql } from './api.ts';
 import { cargaDoAviso } from './aviso.ts';
-import { chaveTexto, validarItem, type ItemSaida, type Pendente } from './esquema.ts';
+import { chaveTexto, textoDaMarca, validarItem, type ForaDoEstudo, type ItemSaida, type Pendente } from './esquema.ts';
 
 // web-push é CommonJS: o require evita o problema de importação padrão no vite-node.
 const webpush = createRequire(import.meta.url)('web-push') as typeof import('web-push');
@@ -45,6 +45,15 @@ let totalOk = 0;
 let totalRecusado = 0;
 let totalNovos = 0;
 let totalLigados = 0;
+let totalNaoComentadas = 0;
+let totalMarcas = 0;
+
+/** Marca a pessoa (tabela só do Monitor: ela não vê nem altera). */
+const marcar = (user_id: string, q: Pendente, f: ForaDoEstudo) =>
+  sql(
+    `insert into public.marcas_monitor (user_id, questao_id, alvo, tipo, texto, motivo)
+     values (${lit(user_id)}, ${lit(q.id)}, ${lit(f.alvo)}, ${lit(f.tipo)}, ${lit(textoDaMarca(f.alvo, q))}, ${lit(f.motivo.trim())})`,
+  );
 
 for (const arquivo of arquivos) {
   const nome = basename(arquivo);
@@ -71,18 +80,42 @@ for (const arquivo of arquivos) {
       console.error(`recusado: ${erros.join('; ')}`);
       continue;
     }
+    const fora = item.fora_do_estudo;
     if (SIMULAR) {
-      totalOk++;
+      if (fora?.alvo === 'questao') totalNaoComentadas++;
+      else totalOk++;
+      if (fora) totalMarcas++;
       continue;
     }
+    // Questão que não é estudo: não comenta, não avisa, não mexe no caderno; só muda o estado e marca a pessoa.
+    if (fora?.alvo === 'questao') {
+      const feita = await sql<{ id: string }>(
+        `update public.questoes set status = 'nao_comentada', comentario_monitor = null, comentada_em = now(), atualizada_em = now()
+         where id = ${lit(q.id)} and user_id = ${lit(lote.user_id)} and status = 'pendente' returning id`,
+      );
+      if (!feita.length) {
+        console.error(`${q.id}: já não está pendente. Pulando.`);
+        continue;
+      }
+      await marcar(lote.user_id, q, fora);
+      totalNaoComentadas++;
+      totalMarcas++;
+      continue;
+    }
+    // Pergunta que não é estudo: o comentário sai normal, sem resposta; o app mostra um texto fixo.
+    const comentario = fora?.alvo === 'pergunta' ? { ...item.comentario, pergunta_fora_do_estudo: true } : item.comentario;
     // Só grava se ainda estiver pendente (a pessoa pode ter apagado ou outro lote já ter comentado).
     const feito = await sql<{ id: string }>(
-      `update public.questoes set comentario_monitor = ${lit(item.comentario)}::jsonb, status = 'comentada', comentada_em = now(), atualizada_em = now()
+      `update public.questoes set comentario_monitor = ${lit(comentario)}::jsonb, status = 'comentada', comentada_em = now(), atualizada_em = now()
        where id = ${lit(q.id)} and user_id = ${lit(lote.user_id)} and status = 'pendente' returning id`,
     );
     if (!feito.length) {
       console.error(`${q.id}: já não está pendente. Pulando.`);
       continue;
+    }
+    if (fora) {
+      await marcar(lote.user_id, q, fora);
+      totalMarcas++;
     }
     totalOk++;
     comentadas.set(lote.user_id, [...(comentadas.get(lote.user_id) ?? []), { id: q.id, materia: q.materia }]);
@@ -151,5 +184,5 @@ if (!SIMULAR && !SEM_AVISO && comentadas.size) {
 }
 
 console.log(
-  `${SIMULAR ? '[simulação] ' : ''}${totalOk} comentário(s) ${SIMULAR ? 'válido(s)' : 'gravado(s)'}, ${totalRecusado} recusado(s), ${totalNovos} aprendizado(s) novo(s), ${totalLigados} ligado(s) a aprendizados existentes, ${avisos} aviso(s) enviado(s), ${inscricoesApagadas} inscrição(ões) vencida(s) apagada(s).`,
+  `${SIMULAR ? '[simulação] ' : ''}${totalOk} comentário(s) ${SIMULAR ? 'válido(s)' : 'gravado(s)'}, ${totalNaoComentadas} não comentada(s) (não é estudo), ${totalMarcas} marca(s) de fora do estudo, ${totalRecusado} recusado(s), ${totalNovos} aprendizado(s) novo(s), ${totalLigados} ligado(s) a aprendizados existentes, ${avisos} aviso(s) enviado(s), ${inscricoesApagadas} inscrição(ões) vencida(s) apagada(s).`,
 );
