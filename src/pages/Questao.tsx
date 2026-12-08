@@ -115,7 +115,9 @@ export function Questao({ id }: { id: string }) {
           <p className="qst-texto">{q.pergunta}</p>
           {q.status === 'pendente' && <p className="suave pequeno">{NOME_MONITOR_CAP} responde junto com o comentário da questão.</p>}
           {comentario?.resposta_pergunta && <RespostaDaPergunta r={comentario.resposta_pergunta} />}
-          {q.status === 'comentada' && comentario && !comentario.resposta_pergunta && (
+          {q.status === 'nao_comentada' && <p className="suave pequeno">{NOME_MONITOR_CAP} não respondeu, porque a questão não é de estudo.</p>}
+          {comentario?.pergunta_fora_do_estudo && <p className="suave pequeno">Esta pergunta não é sobre estudo, então {NOME_MONITOR} não respondeu.</p>}
+          {q.status === 'comentada' && comentario && !comentario.resposta_pergunta && !comentario.pergunta_fora_do_estudo && (
             <p className="suave pequeno">{NOME_MONITOR_CAP} não respondeu a esta pergunta. Ela será retomada na próxima rodada.</p>
           )}
         </section>
@@ -129,6 +131,11 @@ export function Questao({ id }: { id: string }) {
             a marca <strong>nova</strong> aparece na lista. Até lá você ainda pode editar.
           </p>
           <AvisoDoMonitor />
+        </section>
+      ) : q.status === 'nao_comentada' ? (
+        <section className="cartao">
+          <h2>Comentário {DO_MONITOR}</h2>
+          <p className="suave">Isto não parece uma questão de estudo, então {NOME_MONITOR} não comentou.</p>
         </section>
       ) : comentario ? (
         <ComentarioDoMonitor c={comentario} q={q} />

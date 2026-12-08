@@ -313,9 +313,14 @@ function questoesExemplo() {
         por_que: 'Esta questão não trata de crimes contra a honra: ela cobrava o arrependimento eficaz (art. 15 do CP), e nenhuma alternativa fala de ofensa a alguém. A dúvida deve ter vindo de outra questão ou de um comentário de outro assunto.',
         resposta: 'A diferença está no que é dito sobre a vítima. Calúnia (art. 138): imputar falsamente a alguém um fato definido como crime. Pista: "ele roubou", "ela é traficante". Difamação (art. 139): imputar fato ofensivo à reputação, que não é crime. Pista: "ele trai a esposa", "ela não paga as contas". Injúria (art. 140): atribuir qualidade negativa, ofendendo a dignidade ou o decoro, sem fato determinado. Pista: "idiota", "incompetente". Foi atribuído um fato? É calúnia ou difamação; um xingamento ou qualidade? Injúria.',
         fontes: [{ referencia: 'CP, arts. 138, 139 e 140', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del2848compilado.htm' }] } } };
+  // Não é estudo (docs/MONITOR.md): a questão inteira (q5) e só a pergunta (q6).
+  const q5 = { ...base, id: 'q5', materia: 'Outros', status: 'nao_comentada', criada_em: t(1), atualizada_em: t(1), comentada_em: t(0), marcada: null, gabarito: 'A', banca: null, prova: null,
+    enunciado: 'Qual o melhor dia para viajar para Búzios?', alternativas: alts('Sexta', 'Sábado'), comentario: '', pergunta: 'Você também viaja?' };
+  const q6 = { ...q4, id: 'q6', criada_em: t(1), pergunta: 'Qual é o seu nome? Quem está respondendo aí?',
+    comentario_monitor: { ...q4.comentario_monitor, resposta_pergunta: undefined, pergunta_fora_do_estudo: true } };
   const a = (id, materia, texto, fonte, origem, questoes) => ({ id, materia, assunto_id: null, texto, fonte, origem, questoes, criado_em: t(1) });
   return {
-    questoes: [q2, q4, q1, q3],
+    questoes: [q2, q5, q6, q4, q1, q3],
     aprendizados: [
       a('a1', 'Direito Constitucional', 'O prazo do mandado de segurança é decadencial: 120 dias da ciência do ato, sem suspensão nem interrupção.', 'Lei 12.016/09, art. 23', 'monitor', ['q1']),
       a('a2', 'Direito Constitucional', 'Súmula 632 do STF: é constitucional o prazo de decadência do mandado de segurança.', 'Súmula 632 do STF', 'monitor', ['q1']),
@@ -343,6 +348,8 @@ const TELAS = [
   ['questao-monitor', '#/questao/q1'],
   ['questao-divergente', '#/questao/q3'],
   ['questao-pergunta', '#/questao/q4'],
+  ['questao-nao-comentada', '#/questao/q5'],
+  ['questao-pergunta-fora', '#/questao/q6'],
 ];
 
 /** Digita num campo controlado do React (dispara o evento que ele escuta). */

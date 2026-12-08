@@ -188,6 +188,7 @@ button.fantasma:hover, .botao.fantasma:hover { background: var(--superficie-2); 
 .qst-selo.aguardando { background: var(--amarelo-fundo); color: var(--amarelo); }
 .qst-selo.nova { background: var(--primaria); color: var(--primaria-texto); }
 .qst-selo.lida { background: var(--verde-fundo); color: var(--verde); }
+.qst-selo.nao_comentada { background: var(--fundo); color: var(--texto-suave); border: 1px solid var(--borda); }
 .qst-acertou { color: var(--verde); font-weight: 600; }
 .qst-errou { color: var(--vermelho); font-weight: 600; }
 .qst-vazio p { max-width: 60ch; }

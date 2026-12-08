@@ -8,6 +8,7 @@ import {
   montarQuestao,
   rascunhoDe,
   rascunhoVazio,
+  ROTULO_ESTADO,
   validarRascunho,
   type Aprendizado,
   type Questao,
@@ -81,6 +82,10 @@ describe('estado da questão', () => {
     expect(estadoDe({ status: 'comentada', lida_em: null })).toBe('nova');
     expect(estadoDe({ status: 'comentada', lida_em: '2026-11-17T10:00:00Z' })).toBe('lida');
   });
+  it('não comentada (não é estudo) tem estado próprio: não conta como nova', () => {
+    expect(estadoDe({ status: 'nao_comentada', lida_em: null })).toBe('nao_comentada');
+    expect(ROTULO_ESTADO.nao_comentada).toBe('Não comentada');
+  });
 });
 
 describe('leitura do comentário do Monitor', () => {
@@ -147,6 +152,11 @@ describe('resposta à pergunta no comentário do Monitor', () => {
     expect(lerComentarioMonitor(comentario({ relacionada: false, resposta: 'algo' }))!.resposta_pergunta).toBeUndefined();
     expect(lerComentarioMonitor(comentario('texto'))!.resposta_pergunta).toBeUndefined();
     expect(lerComentarioMonitor(comentario(undefined))!.resposta_pergunta).toBeUndefined();
+  });
+  it('pergunta que não é estudo: só true conta', () => {
+    expect(lerComentarioMonitor({ ...comentario(undefined), pergunta_fora_do_estudo: true })!.pergunta_fora_do_estudo).toBe(true);
+    expect(lerComentarioMonitor({ ...comentario(undefined), pergunta_fora_do_estudo: 'sim' })!.pergunta_fora_do_estudo).toBeUndefined();
+    expect(lerComentarioMonitor(comentario(undefined))!.pergunta_fora_do_estudo).toBeUndefined();
   });
   it('relacionada ausente não vira "fora do assunto"', () => {
     expect(lerComentarioMonitor(comentario({ resposta: 'ok' }))!.resposta_pergunta?.relacionada).toBe(true);

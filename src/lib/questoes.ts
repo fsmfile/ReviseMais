@@ -10,7 +10,8 @@ export const DO_MONITOR = `${PERSONAGEM.do} ${PERSONAGEM.nome}`;
 export const AVISO_IA = 'preparado com ajuda de IA e conferido nas fontes oficiais';
 
 export type Formato = 'multipla' | 'certo_errado';
-export type StatusQuestao = 'pendente' | 'comentada';
+/** `nao_comentada`: o Monitor viu que não é uma questão de estudo e não comentou (docs/MONITOR.md). */
+export type StatusQuestao = 'pendente' | 'comentada' | 'nao_comentada';
 
 export interface Alternativa {
   letra: string;
@@ -41,6 +42,8 @@ export interface ComentarioMonitor {
   duvida?: string;
   /** Resposta à dúvida que a pessoa escreveu em `questoes.pergunta` (presente só quando ela perguntou). */
   resposta_pergunta?: RespostaPergunta;
+  /** A pergunta da pessoa não era sobre estudo: o Monitor não respondeu e o app mostra um texto fixo. */
+  pergunta_fora_do_estudo?: true;
 }
 
 export interface RespostaPergunta {
@@ -194,12 +197,13 @@ export function montarQuestao(r: Rascunho): DadosQuestao | null {
 /** Quando a pessoa não diz o que marcou, não dá para dizer que acertou. */
 export const acertou = (q: Pick<Questao, 'marcada' | 'gabarito'>): boolean | null => (q.marcada ? q.marcada === q.gabarito : null);
 
-export type EstadoQuestao = 'aguardando' | 'nova' | 'lida';
+export type EstadoQuestao = 'aguardando' | 'nova' | 'lida' | 'nao_comentada';
 export function estadoDe(q: Pick<Questao, 'status' | 'lida_em'>): EstadoQuestao {
   if (q.status === 'pendente') return 'aguardando';
+  if (q.status === 'nao_comentada') return 'nao_comentada';
   return q.lida_em ? 'lida' : 'nova';
 }
-export const ROTULO_ESTADO: Record<EstadoQuestao, string> = { aguardando: `Aguardando ${NOME_MONITOR}`, nova: 'Comentada · nova', lida: 'Comentada' };
+export const ROTULO_ESTADO: Record<EstadoQuestao, string> = { aguardando: `Aguardando ${NOME_MONITOR}`, nova: 'Comentada · nova', lida: 'Comentada', nao_comentada: 'Não comentada' };
 
 /** Lê a resposta à pergunta com a mesma desconfiança do resto: sem texto de resposta, ou sem o porquê quando fora do assunto, não vale. */
 function lerRespostaPergunta(bruto: unknown): RespostaPergunta | undefined {
@@ -260,6 +264,7 @@ export function lerComentarioMonitor(bruto: unknown): ComentarioMonitor | null {
     fontes,
     ...(duvida ? { duvida } : {}),
     ...(resposta_pergunta ? { resposta_pergunta } : {}),
+    ...(b.pergunta_fora_do_estudo === true ? { pergunta_fora_do_estudo: true as const } : {}),
   };
 }
 

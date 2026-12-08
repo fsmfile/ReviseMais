@@ -51,6 +51,7 @@ export function Questoes() {
     [questoes, filtro],
   );
   const aguardando = questoes.filter((q) => q.status === 'pendente').length;
+  const comentadas = questoes.filter((q) => q.status === 'comentada').length;
 
   return (
     <div className="pagina-questoes">
@@ -90,7 +91,7 @@ export function Questoes() {
           <div className="qst-filtros" role="group" aria-label="Filtrar">
             {(['todas', 'aguardando', 'comentadas'] as const).map((f) => (
               <button key={f} className={`chip ${filtro === f ? 'sel' : ''}`} onClick={() => setFiltro(f)} aria-pressed={filtro === f}>
-                {f === 'todas' ? 'Todas' : f === 'aguardando' ? `Aguardando (${aguardando})` : `Comentadas (${questoes.length - aguardando})`}
+                {f === 'todas' ? 'Todas' : f === 'aguardando' ? `Aguardando (${aguardando})` : `Comentadas (${comentadas})`}
               </button>
             ))}
           </div>
