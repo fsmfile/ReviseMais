@@ -53,7 +53,7 @@ if (-not $claude) {
 }
 
 $ferramentas = @(
-  'Read(./monitor/**)', 'Read(./.claude/**)', 'Write(./monitor/comentarios/**)', 'Edit(./monitor/comentarios/**)',
+  'Read(./monitor/**)', 'Read(./.claude/**)', 'Edit(./monitor/comentarios/**)',
   'Glob', 'Grep', 'Agent', 'Task', 'Skill', 'WebSearch',
   'WebFetch(domain:*.gov.br)', 'WebFetch(domain:*.jus.br)', 'WebFetch(domain:*.leg.br)', 'WebFetch(domain:*.oab.org.br)', 'WebFetch(domain:oab.org.br)'
 )
