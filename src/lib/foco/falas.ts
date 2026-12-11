@@ -289,7 +289,7 @@ const GANCHO: Record<Nivel, string[]> = {
     '',
     'Ainda tem {pend} para hoje, dá tempo.',
     'Lembrete amigo: {pend} esperando ainda hoje.',
-    'No Advogando, “{cliente}” está esperando você provar {assunto}.',
+    'No Tô Advogando, “{cliente}” está esperando você provar {assunto}.',
     'Tem cliente no escritório querendo falar de {assunto}.',
     'Você já tem {hoje} de estudo hoje. Bora somar mais?',
     'E no escritório, {mesa}.',
@@ -300,7 +300,7 @@ const GANCHO: Record<Nivel, string[]> = {
     '',
     'E ainda tem {pend} vencendo hoje.',
     'Tem {pend} na fila de hoje, sem contar o que ficou para trás.',
-    'No Advogando, “{cliente}” continua esperando você comprovar {assunto}.',
+    'No Tô Advogando, “{cliente}” continua esperando você comprovar {assunto}.',
     'Tem cliente na recepção do escritório por causa de {assunto}.',
     'Hoje até agora: {hoje}. Dá para fazer melhor.',
     'No escritório, {mesa}.',
@@ -310,7 +310,7 @@ const GANCHO: Record<Nivel, string[]> = {
     '',
     'E tem {pend} vencendo hoje. Hoje.',
     'Tem {pend} esperando, e você passeando.',
-    'Tem cliente no Advogando (“{cliente}”) parado na recepção por sua causa.',
+    'Tem cliente no Tô Advogando (“{cliente}”) parado na recepção por sua causa.',
     'O escritório tem cliente esperando parecer sobre {assunto}.',
     'Hoje você soma {hoje}. É pouco.',
     'E o escritório? {mesa}.',
@@ -353,17 +353,17 @@ const NO_OUTRO: Record<Nivel, string[]> = {
   1: [
     'Boa! {min} no escritório contam como estudo.',
     'Voltou do escritório! Esse tempo vale, e muito.',
-    'Atendendo cliente no Advogando? Isso é estudo de verdade.',
+    'Atendendo cliente no Tô Advogando? Isso é estudo de verdade.',
     'Que orgulho: {min} provando no escritório o que você estudou.',
   ],
   2: [
     'Tempo no escritório é estudo. {min} bem gastos.',
-    'Vi que você estava no Advogando. Ótimo, isso conta.',
+    'Vi que você estava no Tô Advogando. Ótimo, isso conta.',
     'Escritório conta como estudo. Agora, de volta ao plano.',
   ],
   3: [
     '{min} no escritório. Aceito.',
-    'Estava no Advogando. Desta vez passa.',
+    'Estava no Tô Advogando. Desta vez passa.',
     'Escritório é estudo. Não é desculpa para parar depois.',
   ],
 };
@@ -434,7 +434,7 @@ const MOTIVO: Record<SituacaoMotivo, Record<Nivel, string[]>> = {
   motivoJogos: {
     1: ['Partidinha rápida? Acontece.', 'Jogar relaxa, mas depois do estudo.'],
     2: ['O jogo de hoje é a revisão.', 'Partida só depois de fechar o bloco.'],
-    3: ['Jogando? Aqui o único jogo é o Advogando.', 'Fase nova só depois do edital.'],
+    3: ['Jogando? Aqui o único jogo é o Tô Advogando.', 'Fase nova só depois do edital.'],
   },
   motivoPausa: {
     1: ['Água e café fazem parte do estudo.', 'Hidratação em dia!', 'Pausa para o corpo também é estudo.'],
@@ -443,8 +443,8 @@ const MOTIVO: Record<SituacaoMotivo, Record<Nivel, string[]>> = {
   },
   motivoEstudando: {
     1: ['Ótimo! Livro e caderno valem muito.', 'Estudo é estudo, em qualquer lugar.', 'Que orgulho!'],
-    2: ['Confiando em você.', 'Ótimo. Que tal provar no Advogando depois?', 'Bom. Depois, registra o que estudou.'],
-    3: ['Vou acreditar.', 'Hum. Vou cobrar o resultado na revisão.', 'Tá. Prove no Advogando.'],
+    2: ['Confiando em você.', 'Ótimo. Que tal provar no Tô Advogando depois?', 'Bom. Depois, registra o que estudou.'],
+    3: ['Vou acreditar.', 'Hum. Vou cobrar o resultado na revisão.', 'Tá. Prove no Tô Advogando.'],
   },
   motivoOutro: {
     1: ['Sem problema.', 'Tudo bem, a vida chama às vezes.', 'Entendido!'],

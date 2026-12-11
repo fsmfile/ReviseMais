@@ -68,7 +68,7 @@ export function Foco() {
       <h1>🎯 {integrado ? 'Cobrança de foco' : 'Mentor de foco'}</h1>
       {eco.disponivel && (
         <section className={`cartao ligar-apps ${integrado ? 'ligado' : ''}`}>
-          <h2>{integrado ? '⚖️ Ligado ao Advogando' : '⚖️ Ligar com o Advogando'}</h2>
+          <h2>{integrado ? '⚖️ Ligado ao Tô Advogando' : '⚖️ Ligar com o Tô Advogando'}</h2>
           {integrado ? (
             <>
               <p>
@@ -82,8 +82,8 @@ export function Foco() {
           ) : (
             <>
               <p>
-                Quer ligar o EstudeMais e o Advogando? Os resultados do escritório chegam aqui, e um cobrador só (o Sócio do escritório) acompanha você nos dois
-                apps: fala onde você estiver, lembra do que está pendente no outro e entende que estudar no Advogando não é distração.
+                Quer ligar o EstudeMais e o Tô Advogando? Os resultados do escritório chegam aqui, e um cobrador só (o Sócio do escritório) acompanha você nos dois
+                apps: fala onde você estiver, lembra do que está pendente no outro e entende que estudar no Tô Advogando não é distração.
               </p>
               <div className="acoes">
                 <button onClick={() => ligar(true)}>Ligar os dois apps</button>
@@ -219,7 +219,7 @@ export function Foco() {
               </p>
             )}
             <p className="suave pequeno">
-              Sites não escolhem o som da notificação: toca o som do seu celular. A vibração é a do EstudeMais e do Advogando (curta, curta, longa).
+              Sites não escolhem o som da notificação: toca o som do seu celular. A vibração é a do EstudeMais e do Tô Advogando (curta, curta, longa).
             </p>
           </section>
         </>

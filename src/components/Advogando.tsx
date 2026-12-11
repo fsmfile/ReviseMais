@@ -53,7 +53,7 @@ export function SeloComprovado({ c }: { c?: Comprovacao }) {
   return (
     <span
       className={`selo-comprovado ${ok ? 'ok' : 'abaixo'}`}
-      title={`Advogando, ${formatarData(c.data)}: ${c.caso} (${c.pct}%)${ok ? '' : `. Comprova a partir de ${MINIMO_COMPROVADO}%`}`}
+      title={`Tô Advogando, ${formatarData(c.data)}: ${c.caso} (${c.pct}%)${ok ? '' : `. Comprova a partir de ${MINIMO_COMPROVADO}%`}`}
     >
       {ok ? '✔ comprovado' : '⚖ no escritório'} {c.pct}%
     </span>
@@ -73,7 +73,7 @@ export function ChipClientes({ assuntoId }: { assuntoId: string }) {
           e.stopPropagation();
           setAberto(true);
         }}
-        title="Casos do Advogando sobre este assunto"
+        title="Casos do Tô Advogando sobre este assunto"
       >
         ⚖ {casos.length} {casos.length === 1 ? 'cliente' : 'clientes'}
       </button>
@@ -89,7 +89,7 @@ function ListaCasos({ assuntoId, revisaoId, casos, aoFechar }: { assuntoId: stri
   return (
     <Modal titulo="Prove no escritório" aoFechar={aoFechar}>
       <p className="suave">
-        No Advogando, você atende clientes com problemas de {c ? `“${c.assunto.nome}”` : 'este assunto'}. O resultado volta para cá como estudo comprovado
+        No Tô Advogando, você atende clientes com problemas de {c ? `“${c.assunto.nome}”` : 'este assunto'}. O resultado volta para cá como estudo comprovado
         {revisaoId ? ' e conclui a revisão' : ''}.
       </p>
       <ul className="lista-casos-advogando">
@@ -170,7 +170,7 @@ export function FichaCandidato({ planoId }: { planoId: string }) {
     <section className="cartao ficha-candidato">
       <h2>Estudado × comprovado</h2>
       <p className="suave pequeno">
-        O que você marcou como estudado, e o que provou atendendo clientes no Advogando (a partir de {MINIMO_COMPROVADO}% de acertos). O escritório cobre{' '}
+        O que você marcou como estudado, e o que provou atendendo clientes no Tô Advogando (a partir de {MINIMO_COMPROVADO}% de acertos). O escritório cobre{' '}
         {total ? Math.round((ligados / total) * 100) : 0}% dos assuntos {planoId ? 'deste plano' : 'dos seus planos'}.
       </p>
       <table className="tabela-ficha">
@@ -203,7 +203,7 @@ export function FichaCandidato({ planoId }: { planoId: string }) {
         <p className="pequeno">
           Nada comprovado ainda. Nas revisões de hoje, toque em <strong>⚖ Provar no escritório</strong>, ou abra o{' '}
           <a href={cat.endereco} onClick={pausarParaOEscritorio}>
-            Advogando
+            Tô Advogando
           </a>
           .
         </p>

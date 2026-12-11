@@ -46,7 +46,7 @@ export const TABELAS_MIGRADAS: TabelaMigrada[] = [
   { tabela: 'ecossistema', chave: 'user_id', usuario: 'user_id', rotulo: 'o modo integrado' },
   { tabela: 'atividade', chave: 'id', usuario: 'user_id', rotulo: 'o modo integrado' },
   { tabela: 'cobrancas', chave: 'id', usuario: 'user_id', rotulo: 'o modo integrado' },
-  { tabela: 'progresso', chave: 'user_id', usuario: 'user_id', rotulo: 'o progresso do Advogando' },
+  { tabela: 'progresso', chave: 'user_id', usuario: 'user_id', rotulo: 'o progresso do Tô Advogando' },
 ];
 
 export function paraContaNova(linhas: Linha[], coluna: string, novoId: string): Linha[] {

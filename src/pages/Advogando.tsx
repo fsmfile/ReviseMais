@@ -49,7 +49,7 @@ export function ResultadoAdvogando({ busca }: { busca: string }) {
     return (
       <section className="vazio">
         <h1>Resultado do escritório</h1>
-        <p>Este link do Advogando está incompleto. Atenda o caso de novo e toque em “Levar para o EstudeMais”.</p>
+        <p>Este link do Tô Advogando está incompleto. Atenda o caso de novo e toque em “Levar para o EstudeMais”.</p>
         <a className="botao" href={href({ tela: 'hoje' })}>
           Ir para Hoje
         </a>
@@ -147,7 +147,7 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
   const comprovado = pct >= MINIMO_COMPROVADO;
   const cabecalho = (
     <div className={`advogando-resultado ${comprovado ? 'ok' : ''}`}>
-      <span className="selo-advogando">⚖ Advogando</span>
+      <span className="selo-advogando">⚖ Tô Advogando</span>
       <h1>{r.titulo}</h1>
       <p>
         <strong>
@@ -215,7 +215,7 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
           <section className="cartao ligar-apps">
             <h2>⚖️ Ligar os dois apps?</h2>
             <p>
-              Com o EstudeMais e o Advogando ligados, um cobrador só (o Sócio do escritório) acompanha você nos dois: fala no app que você estiver usando, lembra do que
+              Com o EstudeMais e o Tô Advogando ligados, um cobrador só (o Sócio do escritório) acompanha você nos dois: fala no app que você estiver usando, lembra do que
               está pendente no outro e entende que estudar no escritório não é distração.
             </p>
             <div className="acoes">
@@ -242,7 +242,7 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
         <section className="cartao">
           <h2>Falta o seu plano de estudos</h2>
           <p>
-            Crie o plano da prova (por exemplo, a partir do edital da OAB). Depois, atenda de novo no Advogando: o resultado entra no assunto certo e as revisões
+            Crie o plano da prova (por exemplo, a partir do edital da OAB). Depois, atenda de novo no Tô Advogando: o resultado entra no assunto certo e as revisões
             ficam agendadas.
           </p>
           <a className="botao" href={href({ tela: 'novo' })}>
