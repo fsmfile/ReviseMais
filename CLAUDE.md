@@ -98,7 +98,10 @@ se completam sem virar um app só. O documento completo é o `docs/ECOSSISTEMA.m
 O Vade Mecum do Tô Advogando aparece dentro do EstudeMais, no endereço do EstudeMais (rota `#/vade`, menu "Vade Mecum").
 Plano: `docs/superpowers/plans/2026-12-14-vade-nativo-no-estudemais.md` do repositório do Tô Advogando.
 
-- `vercel.json` (`rewrites`): `/vade-mecum/:caminho*` vai para `https://toadvogando.com.br/:caminho*`. A janela interna abre
+- `vercel.json` (`rewrites`): só quatro caminhos vão para `https://toadvogando.com.br/`: `/vade-mecum/so-vade`, `/vade-mecum/sw.js`,
+  `/vade-mecum/assets/:p*` e `/vade-mecum/vade/:p*` (conferido em 14/12/2026: são os únicos pedidos que a página faz). O resto do
+  Tô Advogando não fica exposto aqui, e `headers` põe `X-Robots-Tag: noindex` em `/vade-mecum/*`. **Se a página do Vade passar a pedir
+  outro caminho** (ícone, manifest, fonte, `mascote/`), acrescente a regra, senão dá 404 aqui. A janela interna abre
   `./vade-mecum/so-vade?anfitriao=estudemais#/vade` (sem `.html`: um redirecionamento atravessaria o repasse).
 - `vite.config.ts`: no `npm run dev`, `/vade-mecum/*` vai para `VITE_VADE_DEV` (padrão `http://localhost:5331`, o `npm run dev` do
   Tô Advogando) sem o prefixo. O `workbox.navigateFallbackDenylist` impede o service worker de servir o `index.html` do app em
@@ -109,6 +112,15 @@ Plano: `docs/superpowers/plans/2026-12-14-vade-nativo-no-estudemais.md` do repos
 - `src/pages/VadeMecum.tsx`: a janela nasce na primeira visita e fica viva (escondida) fora de `#/vade`. Fala por `postMessage` só
   com a mesma origem: recebe `vade:pronto`, `vade:titulo`, `vade:no-inicio`; manda `vade:edital` ao ficar pronto e quando os planos
   mudam. Sem `vade:pronto` em 15 s: "O Vade Mecum não respondeu agora" e "Tentar de novo".
+  No `onLoad` da janela olha o `contentDocument` (mesmo endereço): se a página não é o Vade (título diferente de "Vade Mecum" ou sem
+  `#app`: a página de erro do repasse), o aviso aparece na hora. Até o `vade:pronto` a janela fica invisível (montada). Com o cronômetro
+  ligado, a janela perde a altura da barra fixa (`--vade-cronometro`, medida ali), para não cobrir o rodapé do Vade.
+- **Teste local completo** (o que a Vercel faria): é preciso o build do Tô Advogando em `vite preview`. Em `npm run dev` puro a página
+  pede `/src/so-vade.ts` e dá 404 pelo proxy. No Tô Advogando: `npm run build` (com `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`
+  do projeto `xqojq…` como variáveis do processo) e `npx vite preview --port 5361 --strictPort`. Aqui: `npm run build` e
+  `VITE_VADE_DEV=http://localhost:5361 npx vite preview --port 5371 --strictPort` (o `preview` usa o mesmo `server.proxy`). Sem login
+  é preciso construir em modo local (`VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= npx vite build --outDir <pasta>`; use `--outDir` no
+  `preview`).
 
 ## Mentor de foco (cobrança opcional)
 
