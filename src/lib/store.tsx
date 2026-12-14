@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend, mesclagemDisponivel, novoId } from './backend';
 import { REVISOES, hoje } from './datas';
+import { estaEncerrado, planosAtivos, revisoesParaReabrir, revisoesPorPlano, revisoesSemUso, semEncerrados } from './concursos';
 import { calcularCorrelacoes, normalizar, type MapaCorrelacoes } from './correlacao';
 import { montarIndices } from './indices';
 import { paresDistintos, paresNovos, planoDeExclusao, planoDeMesclagem, planoDeSeparacao, prepararSugestoes, sugestoesDe, type SugestaoMesclagem } from './mesclagem';
 import { membrosDoGrupo, planoDeAdiamento, planoDeConclusao } from './revisoes';
 import type { DisciplinaExtraida } from './editalParser';
-import type { Assunto, Dados, Disciplina, Estudo, ParDistinto, Plano, Revisao, Sessao } from './types';
+import type { Assunto, Dados, Disciplina, Estudo, ParDistinto, Plano, ResultadoProva, Revisao, Sessao } from './types';
 
 const VAZIO: Dados = { planos: [], disciplinas: [], assuntos: [], estudos: [], revisoes: [], sessoes: [], assuntos_distintos: [] };
 export const CORES = ['#2f6fdf', '#d9480f', '#2b8a3e', '#9c36b5', '#c2255c', '#0b7285', '#e67700', '#5c7cfa', '#495057'];
@@ -20,7 +21,20 @@ export interface NovoEstudo {
   substituirPendentes: boolean;
 }
 
-function useAcoes(dados: Dados, setDados: (f: (d: Dados) => Dados) => void) {
+/** Só os campos da revisão (a linha do banco traz também user_id e created_at). */
+const soRevisao = (r: Revisao): Revisao => ({
+  id: r.id,
+  estudo_id: r.estudo_id,
+  assunto_id: r.assunto_id,
+  tipo: r.tipo,
+  data_prevista: r.data_prevista,
+  concluida_em: r.concluida_em,
+  percentual: r.percentual,
+  questoes: r.questoes,
+});
+
+/** `correlacoesTodas`: correlações com os concursos encerrados (o estudo de lá ainda vale "via" para os ativos). */
+function useAcoes(dados: Dados, setDados: (f: (d: Dados) => Dados) => void, correlacoesTodas: MapaCorrelacoes) {
   // Pares "não são iguais" gravados (ou sendo gravados) nesta sessão: um duplo clique não tenta gravar de novo.
   const paresGravados = useRef(new Set<string>());
   return useMemo(() => {
@@ -144,6 +158,28 @@ function useAcoes(dados: Dados, setDados: (f: (d: Dados) => Dados) => void) {
       const f = filhosDosAssuntos(ids.ass);
       await remover({ ...ids, est: f.est.filter((x) => !movidos.has(x)), rev: f.rev.filter((x) => !movidos.has(x)) });
     };
+    /**
+     * Tira revisões pendentes de concursos encerrados, guardando cada uma no plano dela (voltam se ele for reaberto),
+     * e grava junto as mudanças de `patches` nos planos.
+     */
+    const guardarRevisoes = async (soltas: Revisao[], patches: Record<string, Partial<Plano>> = {}) => {
+      const mudancas = new Map<string, Partial<Plano>>(Object.entries(patches));
+      for (const [pid, l] of revisoesPorPlano(dados, soltas)) {
+        const ja = dados.planos.find((x) => x.id === pid)?.revisoes_guardadas ?? [];
+        const tem = new Set(ja.map((r) => r.id));
+        mudancas.set(pid, { ...mudancas.get(pid), revisoes_guardadas: [...ja, ...l.filter((r) => !tem.has(r.id)).map(soRevisao)] });
+      }
+      // Guarda antes de apagar: se a rede cair no meio, nada se perde (ao reabrir, só volta o que não existe mais).
+      for (const [pid, patch] of mudancas) await backend.atualizar('planos', pid, patch);
+      if (soltas.length) await backend.excluir('revisoes', soltas.map((r) => r.id));
+      const fora = new Set(soltas.map((r) => r.id));
+      setDados((d) => ({
+        ...d,
+        planos: d.planos.map((p) => (mudancas.has(p.id) ? { ...p, ...mudancas.get(p.id) } : p)),
+        revisoes: d.revisoes.filter((r) => !fora.has(r.id)),
+      }));
+    };
+    const encerradosAgora = () => new Set(dados.planos.filter(estaEncerrado).map((p) => p.id));
 
     return {
       async criarPlano(info: Pick<Plano, 'nome' | 'orgao' | 'cor' | 'data_prova'>, estrutura: DisciplinaExtraida[] = [], pdf?: File | null) {
@@ -196,18 +232,54 @@ function useAcoes(dados: Dados, setDados: (f: (d: Dados) => Dados) => void) {
         await Promise.all(mudaram.map((p) => backend.atualizar('planos', p.id, { ordem: nova.get(p.id)! })));
       },
       async moverPlano(id: string, direcao: -1 | 1) {
-        const ordenados = [...dados.planos].sort((a, b) => a.ordem - b.ordem);
+        // Só entre as abas (concurso encerrado não aparece nelas).
+        const ordenados = planosAtivos(dados.planos);
         const i = ordenados.findIndex((p) => p.id === id);
         const j = i + direcao;
         if (j < 0 || j >= ordenados.length) return;
         [ordenados[i], ordenados[j]] = [ordenados[j], ordenados[i]];
         const novos = ordenados.map((p, k) => ({ ...p, ordem: k }));
         await Promise.all(novos.map((p) => backend.atualizar('planos', p.id, { ordem: p.ordem })));
-        setDados((d) => ({ ...d, planos: novos }));
+        const nova = new Map(novos.map((p) => [p.id, p.ordem]));
+        setDados((d) => ({ ...d, planos: d.planos.map((p) => (nova.has(p.id) ? { ...p, ordem: nova.get(p.id)! } : p)) }));
+      },
+      /**
+       * Encerra o concurso: o plano sai das abas e as revisões que só serviam a ele param de ser cobradas (ficam
+       * guardadas no plano). Assunto que também serve a um plano ativo (mesclado ou "estudado via") continua.
+       */
+      async encerrarPlano(id: string, info: { resultado: ResultadoProva; data_prova: string | null; encerrado_em?: string }) {
+        const encerrados = encerradosAgora().add(id);
+        const soltas = revisoesSemUso(dados, correlacoesTodas, encerrados);
+        await guardarRevisoes(soltas, {
+          [id]: { encerrado_em: info.encerrado_em ?? hoje(), resultado: info.resultado, data_prova: info.data_prova },
+        });
+        return soltas.length;
+      },
+      /** Volta o concurso para as abas, com as revisões guardadas que ainda fazem sentido. Devolve quantas voltaram. */
+      async reabrirPlano(id: string) {
+        const p = dados.planos.find((x) => x.id === id);
+        if (!p) return 0;
+        const volta = revisoesParaReabrir(dados, p);
+        if (volta.length) await backend.inserir('revisoes', volta as never[]);
+        await backend.atualizar('planos', id, { encerrado_em: null, revisoes_guardadas: null });
+        setDados((d) => ({
+          ...d,
+          planos: d.planos.map((x) => (x.id === id ? { ...x, encerrado_em: null, revisoes_guardadas: null } : x)),
+          revisoes: [...d.revisoes, ...volta],
+        }));
+        return volta.length;
+      },
+      /** Prova ou gabarito (PDF ou foto) do concurso; substitui o anterior. Devolve o caminho para pôr no resultado. */
+      async enviarArquivoProva(id: string, arquivo: File) {
+        const antigo = dados.planos.find((x) => x.id === id)?.resultado?.arquivo_path;
+        // Apaga antes: o armazenamento não tem regra para substituir um arquivo que já existe.
+        if (antigo) await backend.excluirPdf(antigo).catch(() => undefined);
+        return backend.enviarPdf(id, arquivo, `${id}-prova`);
       },
       async excluirPlano(id: string) {
         const p = dados.planos.find((x) => x.id === id);
         if (p?.pdf_path) await backend.excluirPdf(p.pdf_path);
+        if (p?.resultado?.arquivo_path) await backend.excluirPdf(p.resultado.arquivo_path).catch(() => undefined);
         const { discs, ass } = filhosDoPlano(id);
         await removerAssuntos({ ass, discs, planos: [id] });
       },
@@ -384,6 +456,14 @@ function useAcoes(dados: Dados, setDados: (f: (d: Dados) => Dados) => void) {
           estudos: [...d.estudos, estudo],
           revisoes: [...d.revisoes.filter((r) => !fora.has(r.id)), ...revisoes],
         }));
+        // O assunto era estudado "via" um concurso encerrado: o ciclo de lá deixa de servir (vale o novo, daqui).
+        const encerrados = encerradosAgora();
+        if (encerrados.size) {
+          const novas = new Set(revisoes.map((r) => r.id));
+          const depois = { ...dados, estudos: [...dados.estudos, estudo], revisoes: [...dados.revisoes.filter((r) => !fora.has(r.id)), ...revisoes] };
+          const soltas = revisoesSemUso(depois, correlacoesTodas, encerrados).filter((r) => !novas.has(r.id));
+          if (soltas.length) await guardarRevisoes(soltas);
+        }
       },
       async atualizarEstudo(id: string, patch: Partial<Estudo>) {
         await backend.atualizar('estudos', id, patch);
@@ -441,7 +521,7 @@ function useAcoes(dados: Dados, setDados: (f: (d: Dados) => Dados) => void) {
         setDados((d) => ({ ...d, revisoes: d.revisoes.map((x) => (x.id === id ? { ...x, data_prevista } : x)) }));
       },
     };
-  }, [dados, setDados]);
+  }, [dados, setDados, correlacoesTodas]);
 }
 
 type Acoes = ReturnType<typeof useAcoes>;
@@ -450,7 +530,10 @@ interface Ctx {
   dados: Dados;
   carregando: boolean;
   erro: string | null;
+  /** Correlações entre os planos ativos (o que aparece na tela). */
   correlacoes: MapaCorrelacoes;
+  /** Correlações com os concursos encerrados: para o "estudado via outro plano". */
+  correlacoesTodas: MapaCorrelacoes;
   acoes: Acoes;
   recarregar: () => Promise<void>;
   /** Executa uma ação mostrando erro amigável se falhar. */
@@ -481,13 +564,18 @@ export function ProvedorDados({ children, chave }: { children: ReactNode; chave:
     recarregar();
   }, [recarregar, chave]);
 
-  const acoes = useAcoes(dados, setDados);
-  const correlacoes = useMemo(
+  const correlacoesTodas = useMemo(
     () => calcularCorrelacoes(dados),
     // só recalcula quando a estrutura muda (não a cada estudo registrado)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [dados.planos, dados.disciplinas, dados.assuntos],
   );
+  const correlacoes = useMemo(
+    () => semEncerrados(correlacoesTodas, dados),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [correlacoesTodas],
+  );
+  const acoes = useAcoes(dados, setDados, correlacoesTodas);
 
   const executar = useCallback(async <T,>(f: () => Promise<T>) => {
     try {
@@ -499,8 +587,8 @@ export function ProvedorDados({ children, chave }: { children: ReactNode; chave:
   }, []);
 
   const valor = useMemo(
-    () => ({ dados, carregando, erro, correlacoes, acoes, recarregar, executar }),
-    [dados, carregando, erro, correlacoes, acoes, recarregar, executar],
+    () => ({ dados, carregando, erro, correlacoes, correlacoesTodas, acoes, recarregar, executar }),
+    [dados, carregando, erro, correlacoes, correlacoesTodas, acoes, recarregar, executar],
   );
   return (
     <Contexto.Provider value={valor}>
@@ -526,7 +614,17 @@ export function useDados(): Ctx {
 /** Assuntos que parecem iguais em planos diferentes e ainda não foram mesclados nem dispensados. */
 export function useSugestoesMesclagem(): SugestaoMesclagem[] {
   const { dados, correlacoes } = useDados();
-  const { planos, disciplinas, assuntos, assuntos_distintos, estudos, revisoes } = dados;
+  const { assuntos_distintos, estudos, revisoes } = dados;
+  // Concurso encerrado não entra nas sugestões: só os planos ativos.
+  const { planos, disciplinas, assuntos } = useMemo(() => {
+    const ps = planosAtivos(dados.planos);
+    if (ps.length === dados.planos.length) return dados;
+    const ids = new Set(ps.map((p) => p.id));
+    const ds = dados.disciplinas.filter((d) => ids.has(d.plano_id));
+    const dIds = new Set(ds.map((d) => d.id));
+    return { planos: ps, disciplinas: ds, assuntos: dados.assuntos.filter((a) => dIds.has(a.disciplina_id)) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dados.planos, dados.disciplinas, dados.assuntos]);
   // Parte cara (comparar nomes) só quando a estrutura muda; a cada estudo ou revisão, só o filtro barato.
   // Sem a migração 0007 no banco não há como mesclar: nada é sugerido.
   const grupos = useMemo(
@@ -538,6 +636,6 @@ export function useSugestoesMesclagem(): SugestaoMesclagem[] {
 
 /** Índices auxiliares usados em várias telas (ver `montarIndices`). */
 export function useIndices() {
-  const { dados, correlacoes } = useDados();
-  return useMemo(() => montarIndices(dados, correlacoes), [dados, correlacoes]);
+  const { dados, correlacoesTodas } = useDados();
+  return useMemo(() => montarIndices(dados, correlacoesTodas), [dados, correlacoesTodas]);
 }

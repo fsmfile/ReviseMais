@@ -19,7 +19,8 @@ export interface Backend {
   inserir(tabela: Tabela, linhas: Linha[]): Promise<void>;
   atualizar(tabela: Tabela, id: string, patch: Record<string, unknown>): Promise<void>;
   excluir(tabela: Tabela, ids: string[]): Promise<void>;
-  enviarPdf(planoId: string, arquivo: File): Promise<string | null>;
+  /** `nome`: nome do arquivo na pasta da pessoa (padrão: o id do plano, que é o edital). */
+  enviarPdf(planoId: string, arquivo: File, nome?: string): Promise<string | null>;
   urlPdf(caminho: string): Promise<string | null>;
   excluirPdf(caminho: string): Promise<void>;
 }
@@ -32,6 +33,12 @@ export const tabelasFaltando = new Set<Tabela>();
 /** Mesclar assuntos precisa da migração 0007 (coluna assuntos.mesclado_em e tabela assuntos_distintos, criadas juntas). */
 export function mesclagemDisponivel(faltando: ReadonlySet<string> = tabelasFaltando): boolean {
   return !faltando.has('assuntos_distintos');
+}
+/** Colunas de migrações posteriores que ainda não existem no Supabase (ex.: 'encerrado_em', da 0011). */
+export const colunasFaltando = new Set<string>();
+/** Encerrar concurso precisa da migração 0011 (colunas encerrado_em, resultado e revisoes_guardadas em planos). */
+export function encerramentoDisponivel(faltando: ReadonlySet<string> = colunasFaltando): boolean {
+  return !faltando.has('encerrado_em');
 }
 const LOTE = 500;
 
@@ -72,6 +79,8 @@ function backendSupabase(sb: SupabaseClient): Backend {
         }
         (dados as unknown as Record<string, unknown[]>)[t] = numeros(t, todas);
       }
+      // O select('*') traz a coluna mesmo vazia: sem ela, a migração 0011 não foi aplicada.
+      if (dados.planos.length && !('encerrado_em' in dados.planos[0])) colunasFaltando.add('encerrado_em');
       return dados;
     },
     async inserir(t, linhas) {
@@ -83,11 +92,12 @@ function backendSupabase(sb: SupabaseClient): Backend {
     async excluir(t, ids) {
       for (const l of lotes(ids, 200)) falhou((await sb.from(t).delete().in('id', l)).error);
     },
-    async enviarPdf(planoId, arquivo) {
+    async enviarPdf(planoId, arquivo, nome = planoId) {
       const { data } = await sb.auth.getUser();
       if (!data.user) return null;
-      const caminho = `${data.user.id}/${planoId}.pdf`;
-      falhou((await sb.storage.from('editais').upload(caminho, arquivo, { upsert: true, contentType: 'application/pdf' })).error);
+      const ext = arquivo.type === 'application/pdf' || !arquivo.type ? 'pdf' : (arquivo.type.split('/')[1] ?? 'bin').replace('jpeg', 'jpg');
+      const caminho = `${data.user.id}/${nome}.${ext}`;
+      falhou((await sb.storage.from('editais').upload(caminho, arquivo, { upsert: true, contentType: arquivo.type || 'application/pdf' })).error);
       return caminho;
     },
     async urlPdf(caminho) {
@@ -135,10 +145,10 @@ function backendLocal(): Backend {
       (d as unknown as Record<string, Linha[]>)[t] = (d[t] as unknown as Linha[]).filter((l) => !s.has(l.id));
       gravar(d);
     },
-    async enviarPdf(planoId, arquivo) {
+    async enviarPdf(planoId, arquivo, nome = planoId) {
       // No modo local o PDF fica disponível só nesta sessão do navegador.
-      pdfs.set(planoId, URL.createObjectURL(arquivo));
-      return `local:${planoId}`;
+      pdfs.set(nome, URL.createObjectURL(arquivo));
+      return `local:${nome}`;
     },
     async urlPdf(caminho) {
       return pdfs.get(caminho.replace('local:', '')) ?? null;
