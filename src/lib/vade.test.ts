@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { editalParaVade, lerMensagemDoVade, temDireito } from './vade';
+import { alturaDescontadaDoCronometro, editalParaVade, lerMensagemDoVade, paginaEhDoVade, temDireito } from './vade';
 import type { Assunto, Dados, Disciplina, Plano } from './types';
 
 const plano = (id: string, nome: string): Plano => ({ id, nome, orgao: null, cor: '#000', ordem: 0, pdf_path: null, data_prova: null });
@@ -92,5 +92,45 @@ describe('lerMensagemDoVade', () => {
     expect(lerMensagemDoVade(msg({ tipo: 'vade:no-inicio', noInicio: 'sim' }), janela, 'https://x.app')).toBeNull();
     expect(lerMensagemDoVade(msg('texto'), janela, 'https://x.app')).toBeNull();
     expect(lerMensagemDoVade(msg(null), janela, 'https://x.app')).toBeNull();
+  });
+});
+
+describe('paginaEhDoVade (a janela abriu o Vade, ou a página de erro do repasse?)', () => {
+  const doc = (title: string, comRaiz: boolean) => ({ title, getElementById: (id: string) => (comRaiz && id === 'app' ? ({} as HTMLElement) : null) });
+  it('a página do Vade tem o título "Vade Mecum" e o elemento raiz', () => {
+    expect(paginaEhDoVade(doc('Vade Mecum', true))).toBe(true);
+  });
+  it('página de erro da Vercel (outro título, sem raiz) não é o Vade', () => {
+    expect(paginaEhDoVade(doc('502: BAD_GATEWAY', false))).toBe(false);
+    expect(paginaEhDoVade(doc('Vade Mecum', false))).toBe(false);
+    expect(paginaEhDoVade(doc('EstudeMais', true))).toBe(false);
+  });
+  it('sem acesso ao documento (null), não dá para dizer que falhou: segue esperando o vade:pronto', () => {
+    expect(paginaEhDoVade(null)).toBe(true);
+  });
+});
+
+describe('alturaDescontadaDoCronometro (a barra fixa não cobre o rodapé do Vade)', () => {
+  it('sem barra, nada é descontado', () => {
+    expect(alturaDescontadaDoCronometro(null)).toBe(0);
+  });
+  it('com barra, desconta a altura dela mais a folga de baixo e um respiro', () => {
+    expect(alturaDescontadaDoCronometro(52)).toBe(52 + 12 + 4);
+  });
+});
+
+describe('vercel.json: o repasse só expõe o que a página do Vade pede', () => {
+  const conf = JSON.parse(readFileSync('vercel.json', 'utf8')) as { rewrites: { source: string; destination: string }[]; headers: { source: string; headers: { key: string; value: string }[] }[]; ignoreCommand: string };
+  it('quatro regras: a página, o service worker, assets e vade', () => {
+    expect(conf.rewrites.map((r) => [r.source, r.destination])).toEqual([
+      ['/vade-mecum/so-vade', 'https://toadvogando.com.br/so-vade'],
+      ['/vade-mecum/sw.js', 'https://toadvogando.com.br/sw.js'],
+      ['/vade-mecum/assets/:p*', 'https://toadvogando.com.br/assets/:p*'],
+      ['/vade-mecum/vade/:p*', 'https://toadvogando.com.br/vade/:p*'],
+    ]);
+  });
+  it('não indexa o que é repassado, e mantém o ignoreCommand', () => {
+    expect(conf.headers).toEqual([{ source: '/vade-mecum/(.*)', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] }]);
+    expect(conf.ignoreCommand).toContain('vercel-pular-build');
   });
 });

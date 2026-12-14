@@ -3,5 +3,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "ignoreCommand": "node scripts/vercel-pular-build.mjs",
-  "rewrites": [{ "source": "/vade-mecum/:caminho*", "destination": "https://toadvogando.com.br/:caminho*" }]
+  "rewrites": [
+    { "source": "/vade-mecum/so-vade", "destination": "https://toadvogando.com.br/so-vade" },
+    { "source": "/vade-mecum/sw.js", "destination": "https://toadvogando.com.br/sw.js" },
+    { "source": "/vade-mecum/assets/:p*", "destination": "https://toadvogando.com.br/assets/:p*" },
+    { "source": "/vade-mecum/vade/:p*", "destination": "https://toadvogando.com.br/vade/:p*" }
+  ],
+  "headers": [{ "source": "/vade-mecum/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }]
 }

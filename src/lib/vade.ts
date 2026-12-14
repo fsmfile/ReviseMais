@@ -79,3 +79,18 @@ export function lerMensagemDoVade(e: Pick<MessageEvent, 'origin' | 'source' | 'd
   if (d.tipo === 'vade:no-inicio' && typeof d.noInicio === 'boolean') return { tipo: 'vade:no-inicio', noInicio: d.noInicio };
   return null;
 }
+
+/**
+ * A janela abriu mesmo a página do Vade? (o título é "Vade Mecum" e ela tem o elemento raiz `#app`). A página de erro que o repasse da
+ * Vercel devolve com o Tô Advogando fora do ar não tem os dois. Sem acesso ao documento (null), não dá para dizer: devolve true e a
+ * janela segue esperando o `vade:pronto`.
+ */
+export function paginaEhDoVade(doc: Pick<Document, 'title' | 'getElementById'> | null | undefined): boolean {
+  if (!doc) return true;
+  return doc.title === 'Vade Mecum' && doc.getElementById('app') !== null;
+}
+
+/** Quanto a janela do Vade perde de altura quando a barra do cronômetro (fixa, por cima) está na tela: a altura dela, a folga de baixo (12 px) e um respiro. */
+export function alturaDescontadaDoCronometro(alturaDaBarra: number | null): number {
+  return alturaDaBarra === null ? 0 : Math.round(alturaDaBarra) + 12 + 4;
+}

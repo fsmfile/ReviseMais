@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { lerMensagemDoVade, PAGINA_VADE, type EditalDoAnfitriao } from '../lib/vade';
+import { alturaDescontadaDoCronometro, lerMensagemDoVade, paginaEhDoVade, PAGINA_VADE, type EditalDoAnfitriao } from '../lib/vade';
+import { useCronometro } from '../lib/cronometro';
 
 const ESPERA_MS = 15000;
 
@@ -14,6 +15,7 @@ export function VadeMecum({ ativa, edital }: { ativa: boolean; edital: EditalDoA
   const [tentativa, setTentativa] = useState(0);
   const [estado, setEstado] = useState<'carregando' | 'pronto' | 'falhou'>('carregando');
   const [titulo, setTitulo] = useState('Vade Mecum');
+  const cronometroLigado = useCronometro() !== null;
   const texto = JSON.stringify(edital);
   const ultimoTexto = useRef(texto);
   ultimoTexto.current = texto;
@@ -59,6 +61,34 @@ export function VadeMecum({ ativa, edital }: { ativa: boolean; edital: EditalDoA
     return () => window.removeEventListener('resize', medir);
   }, [ativa]);
 
+  // A barra do cronômetro é fixa e fica por cima do rodapé do Vade (barra do grifo, nota, player do Ouvir): a janela perde a altura dela.
+  useLayoutEffect(() => {
+    const el = raiz.current;
+    if (!el) return;
+    const medir = () => {
+      const barra = ativa && cronometroLigado ? document.querySelector<HTMLElement>('.barra-cronometro') : null;
+      el.style.setProperty('--vade-cronometro', `${alturaDescontadaDoCronometro(barra ? barra.getBoundingClientRect().height : null)}px`);
+    };
+    medir();
+    window.addEventListener('resize', medir);
+    const t = setTimeout(medir, 0); // a barra pode ser desenhada depois deste efeito
+    return () => {
+      window.removeEventListener('resize', medir);
+      clearTimeout(t);
+    };
+  }, [ativa, cronometroLigado]);
+
+  // A página carregou, mas não é o Vade (a Vercel devolveu o erro do repasse): avisa na hora, sem esperar os 15 s.
+  const aoCarregar = () => {
+    let doc: Document | null = null;
+    try {
+      doc = janela.current?.contentDocument ?? null; // do mesmo endereço: dá para ler
+    } catch {
+      doc = null;
+    }
+    if (!paginaEhDoVade(doc)) setEstado('falhou');
+  };
+
   const tentarDeNovo = () => {
     setEstado('carregando');
     setTentativa((n) => n + 1);
@@ -82,8 +112,9 @@ export function VadeMecum({ ativa, edital }: { ativa: boolean; edital: EditalDoA
         title={titulo}
         src={PAGINA_VADE}
         className="vade-quadro"
-        style={estado === 'falhou' ? { display: 'none' } : undefined}
-        onError={() => setEstado('falhou')}
+        // Montada desde já (para carregar), mas invisível até o `vade:pronto`: a página de erro do repasse nunca aparece por baixo do aviso.
+        style={estado === 'falhou' ? { display: 'none' } : estado === 'carregando' ? { visibility: 'hidden' } : undefined}
+        onLoad={aoCarregar}
       />
     </div>
   );
