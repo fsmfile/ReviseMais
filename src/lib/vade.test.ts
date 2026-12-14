@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { editalParaVade, lerMensagemDoVade, temDireito } from './vade';
 import type { Assunto, Dados, Disciplina, Plano } from './types';
@@ -44,6 +46,30 @@ describe('editalParaVade', () => {
     expect(editalParaVade(d)).toEqual({
       planos: [{ nome: 'TRT', disciplinas: [{ nome: 'Direito Constitucional', assuntos: ['Lei 8.112/1990', 'Arts. 37 a 41'] }] }],
     });
+  });
+  it('corta o que passa dos limites do Vade: texto em 1000 letras, 20 planos, 100 disciplinas, 300 assuntos', () => {
+    const muitosPlanos = dados(
+      Array.from({ length: 25 }, (_, i) => plano('p' + i, 'Plano ' + i)),
+      Array.from({ length: 25 }, (_, i) => disc('d' + i, 'p' + i, 'Direito ' + i)),
+    );
+    expect(editalParaVade(muitosPlanos).planos).toHaveLength(20);
+    const muitasDisc = dados([plano('p', 'P')], Array.from({ length: 130 }, (_, i) => disc('d' + i, 'p', 'Direito ' + i)));
+    expect(editalParaVade(muitasDisc).planos[0].disciplinas).toHaveLength(100);
+    const muitosAssuntos = dados([plano('p', 'P')], [disc('d', 'p', 'Direito Civil')], Array.from({ length: 350 }, (_, i) => ass('a' + i, 'd', 'Art. ' + i, i)));
+    expect(editalParaVade(muitosAssuntos).planos[0].disciplinas[0].assuntos).toHaveLength(300);
+    const longo = dados([plano('p', 'x'.repeat(1300))], [disc('d', 'p', 'Direito ' + 'y'.repeat(1300))], [ass('a', 'd', 'z'.repeat(1300))]);
+    const r = editalParaVade(longo).planos[0];
+    expect(r.nome).toHaveLength(1000);
+    expect(r.disciplinas[0].nome).toHaveLength(1000);
+    expect(r.disciplinas[0].assuntos[0]).toHaveLength(1000);
+  });
+  it('edital real (TRF3, Direito Penal com assunto de mais de 1000 letras) sai cortado e inteiro nos outros textos', () => {
+    const linhas = readFileSync(join('editais', 'trf3-2026-vunesp', 'texto.txt'), 'utf8').split(/\r?\n/);
+    const penal = linhas.slice(9679, 9688).join(' ').replace(/\s+/g, ' ').trim().replace(/^Direito Penal: /, '');
+    expect(penal.length).toBeGreaterThan(1000);
+    const r = editalParaVade(dados([plano('p', 'TRF3')], [disc('d', 'p', 'Direito Penal')], [ass('a1', 'd', penal, 1), ass('a2', 'd', 'Código Penal', 2)]));
+    expect(r.planos[0].disciplinas[0].assuntos[0]).toBe(penal.slice(0, 1000));
+    expect(r.planos[0].disciplinas[0].assuntos[1]).toBe('Código Penal');
   });
   it('sem Direito: lista vazia', () => {
     expect(editalParaVade(comDisc('Português'))).toEqual({ planos: [] });

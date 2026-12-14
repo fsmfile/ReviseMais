@@ -39,6 +39,10 @@ export function temDireito(dados: DadosDoEdital): boolean {
   return disciplinasJuridicas(dados).length > 0;
 }
 
+/** Mesmos limites do Vade (`LIMITES_DO_EDITAL` em src/vade/edital.ts do Tô Advogando): passou deles, corta em vez de o Vade recusar o edital. */
+const LIMITES = { planos: 20, disciplinas: 100, assuntos: 300, letras: 1000 };
+const cortar = (s: string) => s.slice(0, LIMITES.letras);
+
 /** Só os textos do edital dos planos jurídicos: nome do plano, das disciplinas e dos assuntos. Nada sai do aparelho além disso. */
 export function editalParaVade(dados: DadosDoEdital): EditalDoAnfitriao {
   const juridicas = disciplinasJuridicas(dados);
@@ -46,19 +50,22 @@ export function editalParaVade(dados: DadosDoEdital): EditalDoAnfitriao {
   return {
     planos: dados.planos
       .map((p) => ({
-        nome: p.nome,
+        nome: cortar(p.nome),
         disciplinas: juridicas
           .filter((d) => d.plano_id === p.id)
           .sort((a, b) => a.ordem - b.ordem)
+          .slice(0, LIMITES.disciplinas)
           .map((d) => ({
-            nome: d.nome,
+            nome: cortar(d.nome),
             assuntos: assuntos
               .filter((a) => a.disciplina_id === d.id)
               .sort((a, b) => a.ordem - b.ordem)
-              .map((a) => a.nome),
+              .slice(0, LIMITES.assuntos)
+              .map((a) => cortar(a.nome)),
           })),
       }))
-      .filter((p) => p.disciplinas.length > 0),
+      .filter((p) => p.disciplinas.length > 0)
+      .slice(0, LIMITES.planos),
   };
 }
 
