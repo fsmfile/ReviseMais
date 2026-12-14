@@ -17,6 +17,7 @@ import { NAO_SALVOU, responderIntegracao, useEco } from '../lib/ecossistema';
 import { useConfigMentor } from '../lib/foco/mentor';
 import { formatarDuracao } from '../lib/tempo';
 import { formatarData, hoje, rotuloRevisao } from '../lib/datas';
+import { planosAtivos } from '../lib/concursos';
 import { href } from '../lib/rota';
 import { useDados, useIndices } from '../lib/store';
 
@@ -65,16 +66,17 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
   const pct = percentual(r);
   const caso = cat.casos.find((c) => c.id === r.caso);
 
-  // Assuntos ligados a este caso, em todos os planos; o que veio no link (se existir) vem primeiro.
+  // Assuntos ligados a este caso, em todos os planos ativos; o que veio no link (se existir) vem primeiro.
   const sugestoes = useMemo(() => {
-    const disc = new Map(dados.disciplinas.map((d) => [d.id, d]));
+    const ativos = new Set(planosAtivos(dados.planos).map((p) => p.id));
+    const disc = new Map(dados.disciplinas.filter((d) => ativos.has(d.plano_id)).map((d) => [d.id, d]));
     const l = dados.assuntos.filter((a) => {
       const d = disc.get(a.disciplina_id);
       return d && casosDoAssunto(a, d, cat).some((c) => c.id === r.caso);
     });
     const veio = r.assunto ? dados.assuntos.find((a) => a.id === r.assunto) : undefined;
     return veio ? [veio, ...l.filter((a) => a.id !== veio.id)] : l;
-  }, [dados.assuntos, dados.disciplinas, cat, r.caso, r.assunto]);
+  }, [dados.planos, dados.assuntos, dados.disciplinas, cat, r.caso, r.assunto]);
 
   const [escolhido, setEscolhido] = useState<string>(sugestoes[0]?.id ?? '');
   const [feito, setFeito] = useState<string | null>(() => (jaRegistrado(busca) ? 'antes' : null));
@@ -235,7 +237,7 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
     );
   }
 
-  if (!dados.planos.length)
+  if (!planosAtivos(dados.planos).length)
     return (
       <div className="pagina-advogando">
         {cabecalho}
@@ -277,25 +279,23 @@ function Registrar({ r, busca }: { r: Resultado; busca: string }) {
               })}
             </optgroup>
           )}
-          {[...dados.planos]
-            .sort((a, b) => a.ordem - b.ordem)
-            .map((p) => (
-              <optgroup key={p.id} label={p.nome}>
-                {dados.disciplinas
-                  .filter((d) => d.plano_id === p.id)
-                  .sort((a, b) => a.ordem - b.ordem)
-                  .flatMap((d) =>
-                    dados.assuntos
-                      .filter((a) => a.disciplina_id === d.id)
-                      .sort((a, b) => a.ordem - b.ordem)
-                      .map((a) => (
-                        <option key={`${p.id}-${a.id}`} value={a.id}>
-                          {d.nome} › {a.nome}
-                        </option>
-                      )),
-                  )}
-              </optgroup>
-            ))}
+          {planosAtivos(dados.planos).map((p) => (
+            <optgroup key={p.id} label={p.nome}>
+              {dados.disciplinas
+                .filter((d) => d.plano_id === p.id)
+                .sort((a, b) => a.ordem - b.ordem)
+                .flatMap((d) =>
+                  dados.assuntos
+                    .filter((a) => a.disciplina_id === d.id)
+                    .sort((a, b) => a.ordem - b.ordem)
+                    .map((a) => (
+                      <option key={`${p.id}-${a.id}`} value={a.id}>
+                        {d.nome} › {a.nome}
+                      </option>
+                    )),
+                )}
+            </optgroup>
+          ))}
         </select>
         {alvo && plano && (
           <p className="pequeno">

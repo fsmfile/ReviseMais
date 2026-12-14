@@ -340,6 +340,7 @@ const TELAS = [
   ['comparar', '#/comparar'],
   ['repetidos', '#/repetidos'],
   ['calendario', '#/calendario'],
+  ['concursos-vazio', '#/concursos'],
   ['novo', '#/novo'],
   ['questoes', '#/questoes'],
   ['caderno', '#/caderno'],
@@ -603,6 +604,64 @@ try {
       await clicar('#a-p1-d1-a4 button[aria-label="Histórico"]');
       await dormir(300);
       nota('histórico de assunto mesclado sem estudo diz "Mesclado com" (esperado true)', await js(`(document.querySelector('#a-p1-d1-a4')?.textContent ?? '').includes('Mesclado com')`));
+    }
+    if (quer('concurso')) {
+      // Concurso encerrado: a prova da PGE-RJ passou. O Mentor pergunta na Hoje; encerrar tira o plano das abas e as
+      // revisões que só serviam a ele (guardadas no plano); o histórico mostra como estudou e como se saiu; reabrir devolve.
+      await regravarExemplo();
+      await js(`(() => { const d = JSON.parse(localStorage.getItem('revisemais:dados')); d.planos.find((p) => p.id === 'p2').data_prova = ${JSON.stringify(dia(-3))}; localStorage.setItem('revisemais:dados', JSON.stringify(d)); localStorage.removeItem('revisemais:encerrar-depois'); })()`);
+      await cmd('Page.reload');
+      await dormir(800);
+      await esperarApp();
+      const pendentesP2 = () =>
+        js(`(() => { const d = JSON.parse(localStorage.getItem('revisemais:dados')); const ds = new Set(d.disciplinas.filter((x) => x.plano_id === 'p2').map((x) => x.id)); const as = new Set(d.assuntos.filter((a) => ds.has(a.disciplina_id)).map((a) => a.id)); return d.revisoes.filter((r) => !r.concluida_em && as.has(r.assunto_id)).map((r) => r.id).sort().join(','); })()`);
+      const temAbaPGE = () => js(`!!document.querySelector('a.aba[href="#/plano/p2"]')`);
+      await ir('#/hoje');
+      nota('concurso: fala do Mentor na Hoje', await js(`document.querySelector('.aviso-prova-passou .mascote-texto')?.textContent ?? '(sem fala)'`));
+      const antes = await pendentesP2();
+      nota('concurso: revisões pendentes da PGE antes', antes);
+      nota('concurso: atrasadas antes (cartão / itens)', await contarAtrasadas());
+      await foto('concurso-hoje', ap);
+      await ir('#/plano/p2');
+      await foto('concurso-plano', ap);
+      await clicar('.faixa-concurso button', 'Encerrar concurso');
+      await dormir(300);
+      await clicar('.encerrar-situacoes .chip', 'Passei');
+      await digitar('.encerrar-placar label:nth-child(1) input', '100');
+      await digitar('.encerrar-placar label:nth-child(2) input', '72');
+      await digitar('.encerrar-placar label:nth-child(3) input', '78,5');
+      await digitar('.encerrar-placar label:nth-child(4) input', '70');
+      await clicar('.encerrar-abrir-materias');
+      await dormir(200);
+      await digitar('.encerrar-materias tbody tr:nth-child(1) td:nth-child(2) input', '30');
+      await digitar('.encerrar-materias tbody tr:nth-child(1) td:nth-child(3) input', '25');
+      await digitar('.encerrar-materias tbody tr:nth-child(2) td:nth-child(2) input', '40');
+      await digitar('.encerrar-materias tbody tr:nth-child(2) td:nth-child(3) input', '26');
+      await digitar('.encerrar textarea', 'Revisar a lei seca na última semana ajudou; faltou fazer simulados de Tributário.');
+      await dormir(200);
+      nota('concurso: aviso das revisões no formulário', await js(`document.querySelector('.encerrar > p.pequeno')?.textContent ?? '(sem aviso)'`));
+      nota('concurso: prévia do placar', await js(`document.querySelector('.encerrar-pct')?.textContent ?? '(sem prévia)'`));
+      await fotoTela('concurso-encerrar', ap);
+      await clicar('.modal footer button', 'Encerrar concurso');
+      await dormir(700);
+      nota('concurso: endereço depois de encerrar (esperado #/concursos/p2)', await js(`location.hash`));
+      nota('concurso: aba da PGE some (esperado false)', await temAbaPGE());
+      // "Atos administrativos" continua: o TRF3 tem o mesmo assunto sem estudo próprio e usa o da PGE.
+      nota('concurso: pendentes da PGE depois (esperado só r-p2-d1-a0-*)', await pendentesP2());
+      nota('concurso: guardadas no plano', await js(`JSON.parse(localStorage.getItem('revisemais:dados')).planos.find((p) => p.id === 'p2').revisoes_guardadas?.length ?? 0`));
+      nota('concurso: resumo', await js(`document.querySelector('.concurso-estudo')?.innerText ?? '(sem resumo)'`));
+      nota('concurso: destaque', await js(`document.querySelector('.concurso-destaque')?.textContent ?? '(sem destaque)'`));
+      await js(`document.querySelectorAll('.concurso-materias').forEach((d) => (d.open = true))`);
+      await foto('concursos', ap);
+      await ir('#/hoje');
+      nota('concurso: fala some da Hoje (esperado 0)', await js(`document.querySelectorAll('.aviso-prova-passou').length`));
+      nota('concurso: atrasadas depois (cartão / itens)', await contarAtrasadas());
+      await ir('#/plano/p2');
+      await foto('concurso-plano-encerrado', ap);
+      await clicar('.faixa-concurso button', 'Reabrir concurso');
+      await dormir(500);
+      nota('concurso: pendentes da PGE depois de reabrir iguais aos de antes (esperado true)', (await pendentesP2()) === antes);
+      nota('concurso: aba da PGE volta (esperado true)', await temAbaPGE());
     }
     if (quer('vazio')) {
       await js(`localStorage.clear()`);

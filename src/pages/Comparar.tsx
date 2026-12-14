@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { planosAtivos } from '../lib/concursos';
 import { normalizar } from '../lib/correlacao';
 import { href } from '../lib/rota';
 import { useDados } from '../lib/store';
@@ -6,7 +7,8 @@ import { useDados } from '../lib/store';
 /** Matriz disciplina x edital e percentual de sobreposição entre editais. */
 export function Comparar() {
   const { dados, correlacoes } = useDados();
-  const planos = useMemo(() => [...dados.planos].sort((a, b) => a.ordem - b.ordem), [dados.planos]);
+  // Só os concursos em andamento.
+  const planos = useMemo(() => planosAtivos(dados.planos), [dados.planos]);
 
   const linhas = useMemo(() => {
     // Agrupa disciplinas equivalentes (pelo mapa de correlação) numa mesma linha.
@@ -14,7 +16,8 @@ export function Comparar() {
     const linhas: { chave: string; nome: string; porPlano: Map<string, { id: string; n: number }> }[] = [];
     const nAss = new Map<string, number>();
     for (const a of dados.assuntos) nAss.set(a.disciplina_id, (nAss.get(a.disciplina_id) ?? 0) + 1);
-    const ordenadas = [...dados.disciplinas].sort(
+    const ativos = new Set(planos.map((p) => p.id));
+    const ordenadas = dados.disciplinas.filter((d) => ativos.has(d.plano_id)).sort(
       (a, b) => (planos.findIndex((p) => p.id === a.plano_id) - planos.findIndex((p) => p.id === b.plano_id)) || a.ordem - b.ordem,
     );
     for (const d of ordenadas) {

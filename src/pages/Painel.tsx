@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Percentual } from '../components/Campos';
 import { FichaCandidato } from '../components/Advogando';
+import { planosAtivos, planosParaFiltro } from '../lib/concursos';
 import { deISO, diasEntre, formatarCurto, formatarData, hoje, paraISO, somarDias } from '../lib/datas';
 import { href } from '../lib/rota';
 import { useCorMateria } from '../lib/cores';
@@ -31,7 +32,8 @@ export function Painel() {
   const [diaSel, setDiaSel] = useState<string | null>(null);
   const [todasDisc, setTodasDisc] = useState(false);
   const ref = hoje();
-  const planos = useMemo(() => [...dados.planos].sort((a, b) => a.ordem - b.ordem), [dados.planos]);
+  // Concursos em andamento (cobertura do edital, próxima prova); o filtro mostra também os encerrados.
+  const planos = useMemo(() => planosAtivos(dados.planos), [dados.planos]);
 
   const p = useMemo(() => {
     // Assuntos do escopo (todos os planos ou um plano).
@@ -89,11 +91,12 @@ export function Painel() {
     const aFazer = contarAFazer(dados, ref, planoId ? ids : undefined);
     const atrasadas = aFazer.atrasadas;
 
-    // Acertos por disciplina.
+    // Acertos por disciplina (em "todos os planos", só as dos concursos em andamento).
+    const ativos = new Set(planos.map((pl) => pl.id));
     const porDisc = new Map<string, number[]>();
     for (const r of regs) {
       const c = contexto(r.assunto_id);
-      if (c) porDisc.set(c.disciplina.id, [...(porDisc.get(c.disciplina.id) ?? []), r.pct]);
+      if (c && (planoId || ativos.has(c.plano.id))) porDisc.set(c.disciplina.id, [...(porDisc.get(c.disciplina.id) ?? []), r.pct]);
     }
     const disciplinas = [...porDisc.entries()]
       .map(([id, l]) => {
@@ -105,12 +108,14 @@ export function Painel() {
 
     // Progresso por plano.
     // Conta também o que foi estudado em um assunto equivalente de outro plano (estudo compartilhado).
-    const estudados = new Set(assuntos.filter((a) => fonteEstudo(a.id)).map((a) => a.id));
-    const progresso = planos
-      .filter((pl) => !planoId || pl.id === planoId)
+    // A atividade (constância, acertos) conta também os concursos encerrados; a cobertura do edital, não.
+    const discCobertura = new Set(dados.disciplinas.filter((d) => (planoId ? d.plano_id === planoId : ativos.has(d.plano_id))).map((d) => d.id));
+    const assuntosCobertura = assuntos.filter((a) => discCobertura.has(a.disciplina_id));
+    const estudados = new Set(assuntosCobertura.filter((a) => fonteEstudo(a.id)).map((a) => a.id));
+    const progresso = (planoId ? dados.planos.filter((pl) => pl.id === planoId) : planos)
       .map((pl) => {
         const ds = new Set(dados.disciplinas.filter((d) => d.plano_id === pl.id).map((d) => d.id));
-        const as = assuntos.filter((a) => ds.has(a.disciplina_id));
+        const as = assuntosCobertura.filter((a) => ds.has(a.disciplina_id));
         return { plano: pl, total: as.length, feitos: as.filter((a) => estudados.has(a.id)).length };
       });
 
@@ -119,7 +124,7 @@ export function Painel() {
       .sort((a, b) => a.data_prova!.localeCompare(b.data_prova!));
 
     return {
-      total: assuntos.length,
+      total: assuntosCobertura.length,
       estudados: estudados.size,
       seq,
       hojeFeito: porDia.has(ref),
@@ -178,9 +183,9 @@ export function Painel() {
         <h1>Painel</h1>
         <select value={planoId} onChange={(e) => setPlanoId(e.target.value)} aria-label="Filtrar por plano">
           <option value="">Todos os planos</option>
-          {planos.map((pl) => (
+          {planosParaFiltro(dados.planos).map(({ plano: pl, rotulo }) => (
             <option key={pl.id} value={pl.id}>
-              {pl.nome}
+              {rotulo}
             </option>
           ))}
         </select>

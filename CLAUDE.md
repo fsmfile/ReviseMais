@@ -186,6 +186,20 @@ Pedido de uma usuária: atraso do mesmo assunto não se acumula e revisar num pl
   O calendário assinável faz o mesmo com a coluna `grupo` da função SQL `revisoes_calendario` (migração 0008).
 - Roteiros de captura: `npm run navegar -- hoje-revisei,mesclar`.
 
+## Concursos encerrados (14/12/2026)
+
+A prova passou: em vez de excluir, a pessoa **encerra** o concurso e o histórico fica guardado, com o resultado da prova.
+Desenho completo em `docs/superpowers/specs/2026-12-14-concurso-encerrado-design.md`.
+
+- Migração `0011` (aplicada): `planos.encerrado_em`, `planos.resultado` (jsonb, `ResultadoProva`) e `planos.revisoes_guardadas`.
+- Encerrar apaga de `revisoes` as pendentes que só serviam ao concurso e guarda no plano (voltam ao reabrir). Continuam as
+  de assuntos que servem a um plano ativo (grupo mesclado ou "estudado via"): `assuntosEmUso` em `src/lib/concursos.ts`.
+- Plano encerrado sai das abas e das listas de escolha; use `planosAtivos(dados.planos)` em toda lista nova de planos
+  (e `planosParaFiltro` nos filtros que olham o passado). `useDados().correlacoes` já vem sem os encerrados;
+  `correlacoesTodas` (com eles) serve ao "estudado via" (`useIndices`).
+- Telas: `#/concursos` (`src/pages/Concursos.tsx`), formulário `EncerrarConcurso`, pergunta do Mentor na Hoje
+  (`AvisoProvaPassou`, "Agora não" = 7 dias em `revisemais:encerrar-depois`). Roteiro: `npm run navegar -- concurso`.
+
 ## Minhas questões e o Monitor
 
 Cadastro de questões de simulado com o que a pessoa estudou; o **Monitor** (agentes de IA, rodados pelo dono no PC, em lote) comenta

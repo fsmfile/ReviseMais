@@ -115,7 +115,11 @@ function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, texto]);
 
-  const planos = useMemo(() => [...dados.planos].sort((a, b) => a.ordem - b.ordem), [dados.planos]);
+  // Concurso encerrado não aparece para escolher (só se já for o da questão).
+  const planos = useMemo(
+    () => dados.planos.filter((p) => !p.encerrado_em || p.id === r.planoId).sort((a, b) => a.ordem - b.ordem),
+    [dados.planos, r.planoId],
+  );
   const disciplinas = useMemo(() => dados.disciplinas.filter((d) => d.plano_id === r.planoId).sort((a, b) => a.ordem - b.ordem), [dados.disciplinas, r.planoId]);
   const assuntos = useMemo(() => dados.assuntos.filter((a) => a.disciplina_id === r.disciplinaId).sort((a, b) => a.ordem - b.ordem), [dados.assuntos, r.disciplinaId]);
 

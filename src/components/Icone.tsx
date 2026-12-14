@@ -30,6 +30,7 @@ const CAMINHOS: Record<string, string> = {
   questoes: 'M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3',
   caderno: 'M6 3h12v18H6z M3 7h3 M3 12h3 M3 17h3 M10 8h5',
   ordenar: 'M7 4v16 M3 8l4-4 4 4 M17 20V4 M13 16l4 4 4-4',
+  trofeu: 'M8 21h8 M12 17v4 M7 4h10v5a5 5 0 0 1-10 0z M7 6H4v1a3 3 0 0 0 3 3 M17 6h3v1a3 3 0 0 1-3 3',
 };
 // O sino da aba Hoje também é o do aviso no celular.
 CAMINHOS.sino = CAMINHOS.hoje;

@@ -144,8 +144,11 @@ export function FichaCandidato({ planoId }: { planoId: string }) {
   const { fonteEstudo } = useIndices();
   const cat = useCatalogoAdvogando();
   const feitos = useComprovacoes();
+  // "Todos os planos" = os concursos em andamento.
+  const noEscopo = (planoIdDaDisc: string) =>
+    planoId ? planoIdDaDisc === planoId : !dados.planos.find((p) => p.id === planoIdDaDisc)?.encerrado_em;
   const linhas = useMemo(() => {
-    const discs = dados.disciplinas.filter((d) => !planoId || d.plano_id === planoId);
+    const discs = dados.disciplinas.filter((d) => noEscopo(d.plano_id));
     const porNome = new Map<string, { nome: string; total: number; ligados: number; estudados: number; comprovados: number }>();
     for (const d of discs) {
       if (!modulosDaDisciplina(d.nome, cat).length) continue;
@@ -160,9 +163,10 @@ export function FichaCandidato({ planoId }: { planoId: string }) {
       porNome.set(k, l);
     }
     return [...porNome.values()].filter((l) => l.total);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dados, planoId, cat, feitos, fonteEstudo]);
 
-  const total = dados.assuntos.filter((a) => dados.disciplinas.some((d) => d.id === a.disciplina_id && (!planoId || d.plano_id === planoId))).length;
+  const total = dados.assuntos.filter((a) => dados.disciplinas.some((d) => d.id === a.disciplina_id && noEscopo(d.plano_id))).length;
   const ligados = linhas.reduce((s, l) => s + l.ligados, 0);
   if (!linhas.length) return null;
   const nenhumComprovado = linhas.every((l) => !l.comprovados);

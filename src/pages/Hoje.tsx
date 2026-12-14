@@ -1,19 +1,21 @@
 import { useMemo, useState } from 'react';
 import { BotaoProvar } from '../components/Advogando';
+import { AvisoProvaPassou } from '../components/AvisoProvaPassou';
 import { AvisoRepetidos } from '../components/AvisoRepetidos';
 import { ConcluirRevisao } from '../components/ConcluirRevisao';
 import { Percentual } from '../components/Campos';
 import { Icone } from '../components/Icone';
 import { ResumoTempo } from '../components/ResumoTempo';
 import { nomeCurto } from '../lib/abreviar';
+import { estaEncerrado, planosAtivos } from '../lib/concursos';
 import { descreverPrazo, diasEntre, formatarCurto, hoje, rotuloRevisao, somarDias } from '../lib/datas';
 import { revisoesAFazer, umaPorGrupoPorDia, type ItemRevisao } from '../lib/revisoes';
 import { href } from '../lib/rota';
 import { useDados, useIndices } from '../lib/store';
 
 export function Hoje() {
-  const { dados, acoes, executar } = useDados();
-  const { contexto, raiz } = useIndices();
+  const { dados, acoes, executar, correlacoesTodas } = useDados();
+  const { contexto, raiz, grupo } = useIndices();
   const [aberta, setAberta] = useState<string | null>(null);
   const ref = hoje();
   const nomes = useMemo(() => dados.planos.map((p) => p.nome), [dados.planos]);
@@ -40,24 +42,49 @@ export function Hoje() {
     };
   }, [dados, ref, raiz]);
 
-  if (!dados.planos.length) {
+  if (!planosAtivos(dados.planos).length) {
+    const temEncerrados = dados.planos.length > 0;
     return (
       <section className="vazio">
-        <h1>Bem-vindo ao EstudeMais</h1>
-        <p>Comece criando um plano de estudos — em branco ou a partir do PDF de um edital.</p>
+        <h1>{temEncerrados ? 'Nenhum concurso em andamento' : 'Bem-vindo ao EstudeMais'}</h1>
+        <p>
+          {temEncerrados
+            ? 'Seus concursos encerrados estão guardados no histórico. Para o próximo, crie um plano novo.'
+            : 'Comece criando um plano de estudos — em branco ou a partir do PDF de um edital.'}
+        </p>
         <a className="botao" href={href({ tela: 'novo' })}>
-          + Criar meu primeiro plano
-        </a>
+          {temEncerrados ? '+ Novo plano' : '+ Criar meu primeiro plano'}
+        </a>{' '}
+        {temEncerrados && (
+          <a className="botao secundario" href={href({ tela: 'concursos' })}>
+            Ver concursos encerrados
+          </a>
+        )}
       </section>
     );
   }
 
+  /**
+   * Onde a revisão aparece: nos planos ativos do grupo. Assunto de concurso encerrado que continua com revisão serve
+   * a um plano ativo (mesclado ou "estudado via"): a etiqueta e o link levam para esse plano.
+   */
+  const contextosAtivos = (ids: string[]) => {
+    const cs = ids.flatMap((id) => (contexto(id) ? [contexto(id)!] : []));
+    const ativos = cs.filter((c) => !estaEncerrado(c.plano));
+    if (ativos.length) return ativos;
+    const via = ids.flatMap((id) =>
+      (correlacoesTodas.assuntos.get(id) ?? []).flatMap((x) => (x.assunto && !estaEncerrado(x.plano) && contexto(x.assunto.id) ? [contexto(x.assunto.id)!] : [])),
+    );
+    return via.length ? via : cs;
+  };
+
   const Item = ({ item }: { item: ItemRevisao }) => {
     const r = item.revisao;
-    const c = contexto(item.raiz) ?? contexto(r.assunto_id);
+    const cs = contextosAtivos(item.assuntos);
+    const c = cs.find((x) => x.assunto.id === item.raiz) ?? cs[0] ?? contexto(item.raiz) ?? contexto(r.assunto_id);
     if (!c) return null;
     // Uma etiqueta por plano do grupo (assunto mesclado em vários planos).
-    const planosDoItem = [...new Map(item.assuntos.flatMap((id) => (contexto(id) ? [contexto(id)!.plano] : [])).map((p) => [p.id, p])).values()];
+    const planosDoItem = [...new Map(cs.map((x) => [x.plano.id, x.plano])).values()];
     const semRevisar = item.ultimoContato ? diasEntre(item.ultimoContato, ref) : 0;
     const prazo =
       item.atrasada && semRevisar > 0 ? `sem revisar há ${semRevisar} ${semRevisar === 1 ? 'dia' : 'dias'}` : descreverPrazo(r.data_prevista, ref);
@@ -123,6 +150,7 @@ export function Hoje() {
 
       <div className="hoje-grade">
       <div className="hoje-principal">
+      <AvisoProvaPassou />
       <AvisoRepetidos />
 
       {atrasadas.length > 0 && (
@@ -170,7 +198,8 @@ export function Hoje() {
                   {proximas
                     .filter((r) => r.data_prevista === dia)
                     .map((r) => {
-                      const c = contexto(r.assunto_id);
+                      const cs = contextosAtivos(grupo(r.assunto_id));
+                      const c = cs.find((x) => x.assunto.id === r.assunto_id) ?? cs[0] ?? contexto(r.assunto_id);
                       return (
                         c && (
                           <a key={r.id} className="item-agenda" style={{ ['--cor' as string]: c.plano.cor }} href={href({ tela: 'plano', id: c.plano.id, assunto: c.assunto.id })} title={c.plano.nome}>

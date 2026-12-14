@@ -316,3 +316,47 @@ button.fantasma:hover, .botao.fantasma:hover { background: var(--superficie-2); 
 .lista-registro .registro-hora, .lista-registro .registro-relogio { color: var(--texto-suave); font-variant-numeric: tabular-nums; }
 .lista-registro .registro-texto { min-width: 0; overflow-wrap: anywhere; }
 .desconto-mentor strong { font-variant-numeric: tabular-nums; }
+/* Concurso encerrado: faixa no plano, formulário do resultado e tela Concursos encerrados */
+.faixa-concurso { display: grid; gap: 0.6rem; border-left: 4px solid var(--primaria); }
+.faixa-concurso p { margin: 0; }
+.faixa-concurso .acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.faixa-concurso.encerrado { border-left-color: var(--texto-suave); background: var(--superficie-2); }
+.pagina-plano.encerrado .acoes-assunto { display: none; }
+.editar-encerrar { display: grid; gap: 0.4rem; justify-items: start; margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px solid var(--grade); }
+.editar-encerrar p { margin: 0; }
+.encerrar-intro { margin: 0 0 0.6rem; }
+.encerrar-situacoes { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.encerrar-subtitulo { font-weight: 600; margin: 0.8rem 0 0.25rem; }
+.encerrar-pct { margin: -0.2rem 0 0.6rem; }
+.encerrar-placar { gap: 0 0.6rem; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.encerrar-abrir-materias { margin: 0.2rem 0 0.6rem; padding-inline: 0; }
+.encerrar-materias { margin-bottom: 0.6rem; }
+.encerrar-materias td:first-child { overflow-wrap: anywhere; }
+.encerrar-materias input { width: 4.5rem; padding: 0.3rem 0.45rem; }
+.encerrar textarea { width: 100%; resize: vertical; font: inherit; }
+.concurso { border-left: 4px solid var(--cor, var(--primaria)); }
+.concurso.destacado { box-shadow: 0 0 0 2px color-mix(in srgb, var(--cor, var(--primaria)) 45%, transparent); }
+.concurso-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; }
+.concurso-cab h2 { margin: 0 0 0.15rem; overflow-wrap: anywhere; }
+.concurso-cab p { margin: 0; }
+.selo-situacao { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.7rem; border-radius: 99px; font-size: 0.85rem; font-weight: 700; background: var(--superficie-2); color: var(--texto-suave); white-space: nowrap; }
+.selo-situacao.aprovado { background: var(--verde-fundo); color: var(--verde); }
+.selo-situacao.nao_aprovado { background: var(--vermelho-fundo); color: var(--vermelho); }
+.selo-situacao.aguardando { background: var(--amarelo-fundo); color: var(--amarelo); }
+.concurso-resultado { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.6rem; margin: 0.9rem 0 0.2rem; }
+.concurso-resultado .cartao-num { box-shadow: none; }
+.concurso-resultado .cartao-num > strong { overflow-wrap: anywhere; }
+.concurso-sem-placar { grid-column: 1 / -1; margin: 0; }
+.concurso-titulo { font-size: 1rem; margin: 1rem 0 0.4rem; }
+.concurso-estudo { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; }
+.concurso-destaque { margin: 0.8rem 0 0; padding: 0.55rem 0.75rem; border-radius: 8px; background: var(--superficie-2); }
+.concurso-materias { margin-top: 0.9rem; }
+.concurso-materias summary { cursor: pointer; font-weight: 600; padding: 0.55rem 0; }
+.concurso-materias ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.concurso-materias li { display: grid; gap: 0.15rem; padding: 0.45rem 0; border-bottom: 1px solid var(--grade); }
+.concurso-materia-nome { font-weight: 600; overflow-wrap: anywhere; }
+.concurso-materia-dados { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; font-size: 0.88rem; color: var(--texto-suave); }
+.concurso-materia-dados .pct { font-size: 0.88rem; }
+.concurso-notas { margin: 0.9rem 0 0; padding: 0.55rem 0.8rem; border-left: 3px solid var(--borda); color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
+.concurso-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem; }
+.concurso-acoes button.link { min-height: 40px; padding-inline: 0.6rem; }

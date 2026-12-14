@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Percentual } from '../components/Campos';
 import { ChipsCorrelacao } from '../components/Correlacao';
 import { ChipClientes, SeloComprovado, useComprovacoes } from '../components/Advogando';
+import { EncerrarConcurso } from '../components/EncerrarConcurso';
 import { HistoricoAssunto } from '../components/HistoricoAssunto';
 import { MesclarCom } from '../components/MesclarCom';
 import { Modal } from '../components/Modal';
@@ -17,7 +18,8 @@ import { NavegaSecoes } from '../components/NavegaSecoes';
 import { OrdenarDisciplinas } from '../components/OrdenarDisciplinas';
 import { useArrastarOrdem } from '../lib/arrastar';
 import { StatusRevisoes, estadoRevisao } from '../components/StatusRevisoes';
-import { backend, mesclagemDisponivel } from '../lib/backend';
+import { backend, encerramentoDisponivel, mesclagemDisponivel } from '../lib/backend';
+import { estaEncerrado, provaPassou } from '../lib/concursos';
 import { diasEntre, formatarData, hoje } from '../lib/datas';
 import { href, ir } from '../lib/rota';
 import { CORES, useDados, useIndices } from '../lib/store';
@@ -44,6 +46,7 @@ export function Plano({ id, destaque }: { id: string; destaque?: string }) {
   const [adicionando, setAdicionando] = useState<string | null>(null);
   const [ordenando, setOrdenando] = useState(false);
   const [menu, setMenu] = useState<{ tipo: 'disciplina' | 'assunto'; id: string } | null>(null);
+  const [encerrando, setEncerrando] = useState(false);
 
   useEffect(() => {
     if (!destaque) return;
@@ -114,6 +117,11 @@ export function Plano({ id, destaque }: { id: string; destaque?: string }) {
   const pcts = todos.map((a) => ultimoPct(a.id)).filter((p): p is number => p != null);
   const media = pcts.length ? Math.round(pcts.reduce((s, x) => s + x, 0) / pcts.length) : null;
   const diasProva = plano.data_prova ? diasEntre(hoje(), plano.data_prova) : null;
+  const encerrado = estaEncerrado(plano);
+  const reabrir = async () => {
+    if (!confirm(`Reabrir "${plano.nome}"? Ele volta para as abas e as revisões que estavam pendentes voltam a ser cobradas.`)) return;
+    await executar(() => acoes.reabrirPlano(plano.id));
+  };
 
   const verPdf = async () => {
     const url = plano.pdf_path && (await executar(() => backend.urlPdf(plano.pdf_path!)));
@@ -122,7 +130,7 @@ export function Plano({ id, destaque }: { id: string; destaque?: string }) {
   };
 
   return (
-    <div className="pagina-plano" style={{ ['--cor' as string]: plano.cor }}>
+    <div className={`pagina-plano ${encerrado ? 'encerrado' : ''}`} style={{ ['--cor' as string]: plano.cor }}>
       <header className="cab-plano">
         <div>
           <h1>{plano.nome}</h1>
@@ -131,7 +139,7 @@ export function Plano({ id, destaque }: { id: string; destaque?: string }) {
             {plano.data_prova ? (
               <>
                 Prova em {formatarData(plano.data_prova)}{' '}
-                {diasProva != null && diasProva >= 0 && <strong className="contagem">faltam {diasProva} dias</strong>}
+                {!encerrado && diasProva != null && diasProva >= 0 && <strong className="contagem">faltam {diasProva} dias</strong>}
               </>
             ) : (
               'Sem data de prova'
@@ -152,6 +160,36 @@ export function Plano({ id, destaque }: { id: string; destaque?: string }) {
           </button>
         </div>
       </header>
+
+      {encerrado ? (
+        <div className="cartao faixa-concurso encerrado" role="status">
+          <p>
+            <strong>Concurso encerrado</strong> em {formatarData(plano.encerrado_em)}. As revisões dele não são mais cobradas; para voltar a
+            estudar por este plano, reabra.
+          </p>
+          <div className="acoes">
+            <a className="botao secundario" href={href({ tela: 'concursos', id: plano.id })}>
+              Ver no histórico
+            </a>
+            <button className="fantasma" onClick={reabrir}>
+              Reabrir concurso
+            </button>
+          </div>
+        </div>
+      ) : (
+        provaPassou(plano) &&
+        encerramentoDisponivel() && (
+          <div className="cartao faixa-concurso" role="status">
+            <p>
+              A prova foi em {formatarData(plano.data_prova)}. Já fez? <strong>Encerre o concurso</strong>: o plano sai das abas, as revisões dele
+              param de ser cobradas e fica guardado como você estudou e como se saiu.
+            </p>
+            <div className="acoes">
+              <button onClick={() => setEncerrando(true)}>Encerrar concurso</button>
+            </div>
+          </div>
+        )
+      )}
 
       <div className="resumo">
         <div className="cartao-num">
@@ -429,8 +467,13 @@ export function Plano({ id, destaque }: { id: string; destaque?: string }) {
             titulo={`${a.codigo ? a.codigo + ' ' : ''}${a.nome.length > 90 ? a.nome.slice(0, 87) + '…' : a.nome}`}
             aoFechar={() => setMenu(null)}
             itens={[
-              { icone: 'estudo', rotulo: 'Registrar estudo', acao: () => setEstudando(a.id) },
-              { icone: 'cronometro', rotulo: 'Cronometrar estudo', acao: () => (location.hash = href({ tela: 'estudar', assunto: a.id })) },
+              // Concurso encerrado não gera revisões novas: para estudar por ele, reabrir.
+              ...(encerrado
+                ? []
+                : [
+                    { icone: 'estudo', rotulo: 'Registrar estudo', acao: () => setEstudando(a.id) },
+                    { icone: 'cronometro', rotulo: 'Cronometrar estudo', acao: () => (location.hash = href({ tela: 'estudar', assunto: a.id })) },
+                  ]),
               { icone: 'historico', rotulo: expandido === a.id ? 'Ocultar histórico' : 'Ver histórico', acao: () => setExpandido(expandido === a.id ? null : a.id) },
               ...(mesclagemDisponivel() ? [{ icone: 'mesclar', rotulo: 'Mesclar com…', acao: () => setMesclando(a.id) }] : []),
               ...(grupo(a.id).length > 1 && mesclagemDisponivel()
@@ -523,12 +566,23 @@ export function Plano({ id, destaque }: { id: string; destaque?: string }) {
         );
       })()}
       {estudando && <RegistrarEstudo assuntoId={estudando} aoFechar={() => setEstudando(null)} />}
-      {editando && <EditarPlano plano={plano} aoFechar={() => setEditando(false)} />}
+      {editando && (
+        <EditarPlano
+          plano={plano}
+          aoFechar={() => setEditando(false)}
+          aoEncerrar={() => {
+            setEditando(false);
+            setEncerrando(true);
+          }}
+        />
+      )}
+      {encerrando && <EncerrarConcurso plano={plano} aoFechar={() => setEncerrando(false)} />}
     </div>
   );
 }
 
-function EditarPlano({ plano, aoFechar }: { plano: TPlano; aoFechar: () => void }) {
+function EditarPlano({ plano, aoFechar, aoEncerrar }: { plano: TPlano; aoFechar: () => void; aoEncerrar: () => void }) {
+  const encerrado = estaEncerrado(plano);
   const { acoes, executar } = useDados();
   const [nome, setNome] = useState(plano.nome);
   const [orgao, setOrgao] = useState(plano.orgao ?? '');
@@ -565,11 +619,20 @@ function EditarPlano({ plano, aoFechar }: { plano: TPlano; aoFechar: () => void 
         </button>
       </div>
       <p className="suave pequeno">Dica: você também pode segurar a aba do plano e arrastar para o lado.</p>
+      {!encerrado && encerramentoDisponivel() && (
+        <div className="editar-encerrar">
+          <p className="suave pequeno">A prova passou? Encerre o concurso: o plano sai das abas e o histórico fica guardado, com o resultado.</p>
+          <button className="secundario com-icone" onClick={aoEncerrar}>
+            <Icone nome="trofeu" tamanho={18} /> Encerrar concurso
+          </button>
+        </div>
+      )}
       <footer>
         <button
           className="perigo"
           onClick={async () => {
-            if (!confirm(`Excluir o plano "${plano.nome}" e todo o histórico de estudos dele? Isso não pode ser desfeito.`)) return;
+            const aviso = encerrado || !encerramentoDisponivel() ? '' : '\n\nSe a prova já passou, prefira "Encerrar concurso": o histórico fica guardado.';
+            if (!confirm(`Excluir o plano "${plano.nome}" e todo o histórico de estudos dele? Isso não pode ser desfeito.${aviso}`)) return;
             await executar(() => acoes.excluirPlano(plano.id));
             ir({ tela: 'hoje' });
           }}

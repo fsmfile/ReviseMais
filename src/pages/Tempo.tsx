@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { planosParaFiltro } from '../lib/concursos';
 import { href } from '../lib/rota';
 import { useDados } from '../lib/store';
 import { useCorMateria } from '../lib/cores';
@@ -77,13 +78,11 @@ export function Tempo() {
         <h1>Tempo de estudo</h1>
         <select value={planoId} onChange={(e) => setPlanoId(e.target.value)} aria-label="Filtrar por plano">
           <option value="">Todos os planos</option>
-          {[...dados.planos]
-            .sort((a, b) => a.ordem - b.ordem)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome}
-              </option>
-            ))}
+          {planosParaFiltro(dados.planos).map(({ plano: p, rotulo }) => (
+            <option key={p.id} value={p.id}>
+              {rotulo}
+            </option>
+          ))}
         </select>
       </div>
 

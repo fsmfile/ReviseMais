@@ -4,6 +4,7 @@ import { cronometro, useCronometro, useDecorrido, type EstadoCronometro } from '
 import { curtoRevisao, formatarData, hoje } from '../lib/datas';
 import { href, ir } from '../lib/rota';
 import { useDados, useIndices } from '../lib/store';
+import { planosAtivos } from '../lib/concursos';
 import { duracaoDoFormulario, formatarDuracao, relogio, TIPOS_ESTUDO } from '../lib/tempo';
 import { descontosAtivos, textoDoEvento } from '../lib/diarioCronometro';
 import type { TipoEstudo } from '../lib/types';
@@ -28,13 +29,14 @@ export function useEscolhaInicial(assuntoId?: string): Escolha {
   const { contexto } = useIndices();
   const c = assuntoId ? contexto(assuntoId) : null;
   if (c) return { plano_id: c.plano.id, disciplina_id: c.disciplina.id, assunto_id: c.assunto.id, materiaLivre: '', tipo: 'teoria' };
-  const primeiro = [...dados.planos].sort((a, b) => a.ordem - b.ordem)[0];
+  const primeiro = planosAtivos(dados.planos)[0];
   return { plano_id: primeiro?.id ?? null, disciplina_id: null, assunto_id: null, materiaLivre: '', tipo: 'teoria' };
 }
 
 export function SeletorMateria({ valor, aoMudar }: { valor: Escolha; aoMudar: (e: Escolha) => void }) {
   const { dados } = useDados();
-  const planos = [...dados.planos].sort((a, b) => a.ordem - b.ordem);
+  // Concurso encerrado não aparece para escolher (só se já for o escolhido).
+  const planos = dados.planos.filter((p) => !p.encerrado_em || p.id === valor.plano_id).sort((a, b) => a.ordem - b.ordem);
   const disciplinas = dados.disciplinas.filter((d) => d.plano_id === valor.plano_id).sort((a, b) => a.ordem - b.ordem);
   const assuntos = dados.assuntos.filter((a) => a.disciplina_id === valor.disciplina_id).sort((a, b) => a.ordem - b.ordem);
   return (

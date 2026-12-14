@@ -14,6 +14,8 @@ export type Rota =
   /** Assuntos que parecem iguais em planos diferentes (sugestões de mesclagem). */
   | { tela: 'repetidos' }
   | { tela: 'calendario' }
+  /** Concursos encerrados (histórico); `id` abre e rola até um deles. */
+  | { tela: 'concursos'; id?: string }
   | { tela: 'foco' }
   | { tela: 'questoes' }
   | { tela: 'caderno' }
@@ -40,6 +42,8 @@ function ler(): Rota {
     case 'questao-editar':
     case 'importar':
       return id ? { tela, id } : { tela: 'hoje' };
+    case 'concursos':
+      return id ? { tela, id } : { tela };
     case 'estudar': {
       const assunto = new URLSearchParams(busca).get('a') ?? undefined;
       return { tela, assunto };
@@ -71,6 +75,7 @@ export function href(r: Rota): string {
   if (r.tela === 'estudar') return `#/estudar${r.assunto ? `?a=${r.assunto}` : ''}`;
   if (r.tela === 'advogando') return `#/advogando?${r.busca}`;
   if (r.tela === 'plano') return `#/plano/${r.id}${r.assunto ? `?a=${r.assunto}` : ''}`;
+  if (r.tela === 'concursos') return `#/concursos${r.id ? `/${r.id}` : ''}`;
   return 'id' in r ? `#/${r.tela}/${r.id}` : `#/${r.tela}`;
 }
 

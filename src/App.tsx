@@ -3,11 +3,13 @@ import type { Session } from '@supabase/supabase-js';
 import { mesclagemDisponivel, modoLocal, supabase, tabelasFaltando } from './lib/backend';
 import { nomeCurto } from './lib/abreviar';
 import { useArrastarOrdem } from './lib/arrastar';
+import { planosAtivos, planosEncerrados } from './lib/concursos';
 import { hoje } from './lib/datas';
 import { contarAFazer } from './lib/revisoes';
 import { href, useRota, type Rota } from './lib/rota';
 import { ProvedorDados, useDados } from './lib/store';
 import { Calendario } from './pages/Calendario';
+import { Concursos } from './pages/Concursos';
 import { Comparar } from './pages/Comparar';
 import { Repetidos } from './pages/Repetidos';
 import { Desempenho } from './pages/Desempenho';
@@ -80,11 +82,12 @@ const FERRAMENTAS: ItemMenu[] = [
 ];
 /** "Assuntos repetidos" só aparece com a migração 0007 no banco (sem ela não há como mesclar). */
 const disponivel = (it: ItemMenu) => it.rota.tela !== 'repetidos' || mesclagemDisponivel();
+const CONCURSOS: ItemMenu = { rota: { tela: 'concursos' }, icone: 'trofeu', rotulo: 'Concursos encerrados' };
 /** O que aparece em "Mais" (celular e tablet): tudo o que não está na barra inferior. */
 const SECOES: { titulo: string; itens: ItemMenu[] }[] = [
   { titulo: 'Acompanhamento', itens: PRINCIPAIS.slice(3, 6) },
   { titulo: 'Questões', itens: PRINCIPAIS.slice(6) },
-  { titulo: 'Planos e editais', itens: [{ rota: { tela: 'novo' }, icone: 'mais', rotulo: 'Novo plano' }, FERRAMENTAS[0], FERRAMENTAS[1]] },
+  { titulo: 'Planos e editais', itens: [{ rota: { tela: 'novo' }, icone: 'mais', rotulo: 'Novo plano' }, CONCURSOS, FERRAMENTAS[0], FERRAMENTAS[1]] },
   { titulo: 'Avisos', itens: [FERRAMENTAS[2]] },
 ];
 
@@ -92,7 +95,9 @@ function Estrutura({ email }: { email?: string }) {
   const rota = useRota();
   const larga = useTelaLarga();
   const { dados, carregando, acoes, executar } = useDados();
-  const planos = [...dados.planos].sort((a, b) => a.ordem - b.ordem);
+  // Concurso encerrado sai das abas (fica em Concursos encerrados).
+  const planos = planosAtivos(dados.planos);
+  const temEncerrados = planosEncerrados(dados.planos).length > 0;
   const porId = new Map(planos.map((p) => [p.id, p]));
   const nomes = planos.map((p) => p.nome);
   // Planos: segurar e arrastar (toque) ou arrastar com o mouse para mudar a ordem.
@@ -165,6 +170,7 @@ function Estrutura({ email }: { email?: string }) {
               {linksPlanos}
             </div>
             {novoPlano}
+            {temEncerrados && <LinkMenu item={CONCURSOS} rota={rota} />}
             <p className="menu-titulo">Ferramentas</p>
             {FERRAMENTAS.filter(disponivel).map((it) => (
               <LinkMenu key={it.rotulo} item={it} rota={rota} />
@@ -193,7 +199,9 @@ function Estrutura({ email }: { email?: string }) {
           </div>
         </header>
       )}
-      {menuAberto && <MenuLateral rota={rota} email={email} contadores={{ questoes: questoesNovas }} aoFechar={() => setMenuAberto(false)} sair={sair} />}
+      {menuAberto && (
+        <MenuLateral rota={rota} email={email} contadores={{ questoes: questoesNovas }} temEncerrados={temEncerrados} aoFechar={() => setMenuAberto(false)} sair={sair} />
+      )}
       <div className="conteudo">
         {!modoLocal && tabelasFaltando.has('sessoes') && (
           <div className="aviso-local">
@@ -234,6 +242,8 @@ function Estrutura({ email }: { email?: string }) {
             <Foco />
           ) : rota.tela === 'calendario' ? (
             <Calendario />
+          ) : rota.tela === 'concursos' ? (
+            <Concursos abrir={rota.id} />
           ) : rota.tela === 'questoes' ? (
             <Questoes />
           ) : rota.tela === 'caderno' ? (
@@ -299,7 +309,21 @@ function LinkBarra({ item, rotulo, rota, contador = 0 }: { item: ItemMenu; rotul
 }
 
 /** "Mais" (celular e tablet): o que não cabe na barra inferior. */
-function MenuLateral({ rota, email, aoFechar, sair, contadores }: { rota: Rota; email?: string; aoFechar: () => void; sair: React.ReactNode; contadores: { questoes: number } }) {
+function MenuLateral({
+  rota,
+  email,
+  aoFechar,
+  sair,
+  contadores,
+  temEncerrados,
+}: {
+  rota: Rota;
+  email?: string;
+  aoFechar: () => void;
+  sair: React.ReactNode;
+  contadores: { questoes: number };
+  temEncerrados: boolean;
+}) {
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar();
     window.addEventListener('keydown', f);
@@ -317,7 +341,7 @@ function MenuLateral({ rota, email, aoFechar, sair, contadores }: { rota: Rota; 
         {SECOES.map((s) => (
           <div key={s.titulo} className="menu-secao">
             <p className="menu-titulo">{s.titulo}</p>
-            {s.itens.filter(disponivel).map((it) => (
+            {s.itens.filter((it) => disponivel(it) && (it !== CONCURSOS || temEncerrados)).map((it) => (
               <LinkMenu key={it.rotulo} item={it} rota={rota} contador={it.rota.tela === 'questoes' ? contadores.questoes : 0} />
             ))}
           </div>

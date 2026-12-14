@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Percentual } from '../components/Campos';
 import { deISO, formatarCurto, formatarData, paraISO } from '../lib/datas';
+import { planosParaFiltro } from '../lib/concursos';
 import { href } from '../lib/rota';
 import { useCorMateria } from '../lib/cores';
 import { useDados, useIndices } from '../lib/store';
@@ -94,9 +95,9 @@ export function Desempenho() {
           aria-label="Plano"
         >
           <option value="">Todos os planos</option>
-          {[...dados.planos].sort((a, b) => a.ordem - b.ordem).map((p) => (
+          {planosParaFiltro(dados.planos).map(({ plano: p, rotulo }) => (
             <option key={p.id} value={p.id}>
-              {p.nome}
+              {rotulo}
             </option>
           ))}
         </select>
