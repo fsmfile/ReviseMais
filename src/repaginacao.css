@@ -360,3 +360,10 @@ button.fantasma:hover, .botao.fantasma:hover { background: var(--superficie-2); 
 .concurso-notas { margin: 0.9rem 0 0; padding: 0.55rem 0.8rem; border-left: 3px solid var(--borda); color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
 .concurso-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem; }
 .concurso-acoes button.link { min-height: 40px; padding-inline: 0.6rem; }
+
+/* Vade Mecum (janela interna): ocupa a área principal inteira; quem rola é o Vade. --vade-topo é medido em VadeMecum.tsx. */
+.vade-janela { position: relative; height: calc(100vh - var(--vade-topo, 0px)); height: calc(100dvh - var(--vade-topo, 0px)); }
+.estreita .vade-janela { height: calc(100vh - var(--vade-topo, 0px) - var(--barra-inferior) - env(safe-area-inset-bottom)); height: calc(100dvh - var(--vade-topo, 0px) - var(--barra-inferior) - env(safe-area-inset-bottom)); }
+.vade-quadro { display: block; width: 100%; height: 100%; border: 0; background: var(--superficie); }
+.vade-aviso { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; text-align: center; padding: 1.5rem; background: var(--superficie); }
+.vade-carregando { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; }

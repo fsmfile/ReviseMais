@@ -6,6 +6,10 @@ import type { Dados } from './types';
 const ids = (assunto: string, disciplina: string) => casosDoAssunto({ nome: assunto }, { nome: disciplina }, cat).map((c) => c.id);
 
 describe('ponte com o Advogando', () => {
+  it('o endereço do Tô Advogando é o novo', () => {
+    expect(cat.endereco).toBe(import.meta.env.VITE_ADVOGANDO_URL || 'https://toadvogando.com.br/');
+  });
+
   it('liga disciplinas do edital aos módulos', () => {
     expect(modulosDaDisciplina('Ética Profissional', cat)).toEqual(['etica']);
     expect(modulosDaDisciplina('Direito Constitucional', cat)).toEqual(['constitucional-1']);

@@ -19,6 +19,8 @@ export type Rota =
   | { tela: 'foco' }
   | { tela: 'questoes' }
   | { tela: 'caderno' }
+  /** Vade Mecum do Tô Advogando numa janela interna (src/pages/VadeMecum.tsx). */
+  | { tela: 'vade' }
   /** `texto`: questão copiada que chegou pelo Compartilhar (Android) ou pelo Atalho (iPhone). */
   | { tela: 'questao-nova'; texto?: string }
   | { tela: 'questao'; id: string }
@@ -65,6 +67,7 @@ function ler(): Rota {
     case 'foco':
     case 'questoes':
     case 'caderno':
+    case 'vade':
       return { tela };
     default:
       return { tela: 'hoje' };

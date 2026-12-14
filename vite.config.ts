@@ -7,11 +7,19 @@ import { VitePWA } from 'vite-plugin-pwa';
 const versao = (process.env.VERCEL_GIT_COMMIT_SHA ?? 'dev').slice(0, 7);
 const dataBuild = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
+// Vade Mecum do Tô Advogando: no PC de desenvolvimento, /vade-mecum/* vai para a página dele (npm run dev lá, porta 5331).
+const vadeDev = process.env.VITE_VADE_DEV || 'http://localhost:5331';
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   define: {
     __VERSAO__: JSON.stringify(versao),
     __DATA_BUILD__: JSON.stringify(dataBuild),
+  },
+  server: {
+    proxy: {
+      '/vade-mecum': { target: vadeDev, changeOrigin: true, rewrite: (caminho) => caminho.replace(/^\/vade-mecum/, '') },
+    },
   },
   plugins: [
     react(),
@@ -50,6 +58,9 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        // /vade-mecum/* é do Tô Advogando (repassado pela Vercel): o service worker daqui não serve o index.html do app nessas
+        // navegações nem guarda nada delas (não há runtimeCaching; o Vade tem o próprio service worker e o próprio cache).
+        navigateFallbackDenylist: [/\/vade-mecum\//],
         // Avisos do Mentor no celular (toque do servidor de avisos do Advogando): public/sw-avisos.js.
         importScripts: ['sw-avisos.js'],
       },

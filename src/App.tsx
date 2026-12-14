@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { mesclagemDisponivel, modoLocal, supabase, tabelasFaltando } from './lib/backend';
 import { nomeCurto } from './lib/abreviar';
@@ -31,6 +31,8 @@ import { Questao } from './pages/Questao';
 import { QuestaoForm } from './pages/QuestaoForm';
 import { useQuestoes } from './lib/questoesStore';
 import { Icone } from './components/Icone';
+import { VadeMecum } from './pages/VadeMecum';
+import { editalParaVade, temDireito } from './lib/vade';
 
 export function App() {
   const [sessao, setSessao] = useState<Session | null | undefined>(modoLocal ? null : undefined);
@@ -82,12 +84,15 @@ const FERRAMENTAS: ItemMenu[] = [
 ];
 /** "Assuntos repetidos" só aparece com a migração 0007 no banco (sem ela não há como mesclar). */
 const disponivel = (it: ItemMenu) => it.rota.tela !== 'repetidos' || mesclagemDisponivel();
+/** O Vade só aparece para quem tem plano com disciplina jurídica (temDireito). */
+const VADE: ItemMenu = { rota: { tela: 'vade' }, icone: 'balanca', rotulo: 'Vade Mecum' };
 const CONCURSOS: ItemMenu = { rota: { tela: 'concursos' }, icone: 'trofeu', rotulo: 'Concursos encerrados' };
 /** O que aparece em "Mais" (celular e tablet): tudo o que não está na barra inferior. */
 const SECOES: { titulo: string; itens: ItemMenu[] }[] = [
   { titulo: 'Acompanhamento', itens: PRINCIPAIS.slice(3, 6) },
   { titulo: 'Questões', itens: PRINCIPAIS.slice(6) },
   { titulo: 'Planos e editais', itens: [{ rota: { tela: 'novo' }, icone: 'mais', rotulo: 'Novo plano' }, CONCURSOS, FERRAMENTAS[0], FERRAMENTAS[1]] },
+  { titulo: 'Consulta', itens: [VADE] },
   { titulo: 'Avisos', itens: [FERRAMENTAS[2]] },
 ];
 
@@ -98,6 +103,13 @@ function Estrutura({ email }: { email?: string }) {
   // Concurso encerrado sai das abas (fica em Concursos encerrados).
   const planos = planosAtivos(dados.planos);
   const temEncerrados = planosEncerrados(dados.planos).length > 0;
+  const edital = useMemo(() => editalParaVade({ ...dados, planos }), [dados, planos]);
+  const temVade = temDireito({ ...dados, planos });
+  // A janela do Vade só nasce na primeira visita e depois fica viva (escondida fora de #/vade).
+  const [vadeAberto, setVadeAberto] = useState(false);
+  useEffect(() => {
+    if (rota.tela === 'vade') setVadeAberto(true);
+  }, [rota]);
   const porId = new Map(planos.map((p) => [p.id, p]));
   const nomes = planos.map((p) => p.nome);
   // Planos: segurar e arrastar (toque) ou arrastar com o mouse para mudar a ordem.
@@ -165,6 +177,7 @@ function Estrutura({ email }: { email?: string }) {
             {PRINCIPAIS.map((it) => (
               <LinkMenu key={it.rotulo} item={it} rota={rota} contador={it.rota.tela === 'hoje' ? pendHoje : it.rota.tela === 'questoes' ? questoesNovas : 0} />
             ))}
+            {temVade && <LinkMenu item={VADE} rota={rota} />}
             <p className="menu-titulo">Planos de estudo</p>
             <div className={`lateral-planos ${arraste.arrastando ? 'reordenando' : ''}`} ref={arraste.lista as React.RefObject<HTMLDivElement>}>
               {linksPlanos}
@@ -200,7 +213,7 @@ function Estrutura({ email }: { email?: string }) {
         </header>
       )}
       {menuAberto && (
-        <MenuLateral rota={rota} email={email} contadores={{ questoes: questoesNovas }} temEncerrados={temEncerrados} aoFechar={() => setMenuAberto(false)} sair={sair} />
+        <MenuLateral rota={rota} email={email} contadores={{ questoes: questoesNovas }} temEncerrados={temEncerrados} temVade={temVade} aoFechar={() => setMenuAberto(false)} sair={sair} />
       )}
       <div className="conteudo">
         {!modoLocal && tabelasFaltando.has('sessoes') && (
@@ -214,7 +227,7 @@ function Estrutura({ email }: { email?: string }) {
           </div>
         )}
         <main>
-          {carregando ? (
+          {rota.tela === 'vade' ? null : carregando ? (
             <div className="carregando">Carregando seus estudos…</div>
           ) : rota.tela === 'plano' ? (
             <Plano key={rota.id} id={rota.id} destaque={rota.assunto} />
@@ -258,7 +271,8 @@ function Estrutura({ email }: { email?: string }) {
             <Hoje />
           )}
         </main>
-        {!larga && (
+        {vadeAberto && <VadeMecum ativa={rota.tela === 'vade'} edital={edital} />}
+        {!larga && rota.tela !== 'vade' && (
           <footer className="rodape-versao">
             EstudeMais · versão {__VERSAO__} · {__DATA_BUILD__} UTC
           </footer>
@@ -316,6 +330,7 @@ function MenuLateral({
   sair,
   contadores,
   temEncerrados,
+  temVade,
 }: {
   rota: Rota;
   email?: string;
@@ -323,6 +338,7 @@ function MenuLateral({
   sair: React.ReactNode;
   contadores: { questoes: number };
   temEncerrados: boolean;
+  temVade: boolean;
 }) {
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar();
@@ -338,10 +354,10 @@ function MenuLateral({
             <Icone nome="fechar" />
           </button>
         </div>
-        {SECOES.map((s) => (
+        {SECOES.map((s) => ({ ...s, itens: s.itens.filter((it) => disponivel(it) && (it !== CONCURSOS || temEncerrados) && (it !== VADE || temVade)) })).filter((s) => s.itens.length > 0).map((s) => (
           <div key={s.titulo} className="menu-secao">
             <p className="menu-titulo">{s.titulo}</p>
-            {s.itens.filter((it) => disponivel(it) && (it !== CONCURSOS || temEncerrados)).map((it) => (
+            {s.itens.map((it) => (
               <LinkMenu key={it.rotulo} item={it} rota={rota} contador={it.rota.tela === 'questoes' ? contadores.questoes : 0} />
             ))}
           </div>

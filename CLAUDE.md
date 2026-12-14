@@ -80,7 +80,7 @@ Para comparar o resultado novo com o guardado de um edital antigo, liste as dife
 
 ## Ponte com o Advogando
 
-O EstudeMais e o Advogando (repositório `fsmfile/AdvogandoGame`, simulador de advogado, https://advogandogame.fsmfile.workers.dev)
+O EstudeMais e o Advogando (repositório `fsmfile/AdvogandoGame`, simulador de advogado, https://toadvogando.com.br/, antes advogandogame.fsmfile.workers.dev)
 se completam sem virar um app só. O documento completo é o `docs/ECOSSISTEMA.md` do Advogando. Aqui:
 
 - `src/lib/advogando.ts`: catálogo dos casos, ligação assunto → casos, links de ida e volta, "comprovado" (registro com
@@ -92,6 +92,23 @@ se completam sem virar um app só. O documento completo é o `docs/ECOSSISTEMA.m
 - Para testar os dois juntos no computador: `VITE_ADVOGANDO_URL=http://localhost:<porta do Advogando>/ npm run dev`.
 - No Windows, com `core.autocrlf=true`, os testes dos editais falham por causa do fim de linha (CRLF) dos `texto.txt`.
   Use `git config core.autocrlf false` e baixe os editais de novo.
+
+## Vade Mecum
+
+O Vade Mecum do Tô Advogando aparece dentro do EstudeMais, no endereço do EstudeMais (rota `#/vade`, menu "Vade Mecum").
+Plano: `docs/superpowers/plans/2026-12-14-vade-nativo-no-estudemais.md` do repositório do Tô Advogando.
+
+- `vercel.json` (`rewrites`): `/vade-mecum/:caminho*` vai para `https://toadvogando.com.br/:caminho*`. A janela interna abre
+  `./vade-mecum/so-vade?anfitriao=estudemais#/vade` (sem `.html`: um redirecionamento atravessaria o repasse).
+- `vite.config.ts`: no `npm run dev`, `/vade-mecum/*` vai para `VITE_VADE_DEV` (padrão `http://localhost:5331`, o `npm run dev` do
+  Tô Advogando) sem o prefixo. O `workbox.navigateFallbackDenylist` impede o service worker de servir o `index.html` do app em
+  `/vade-mecum/`; não há `runtimeCaching` (o Vade tem o próprio service worker). Confira no `dist/sw.js` depois do build.
+- `src/lib/vade.ts`: `temDireito` (o item só aparece com plano que tenha disciplina jurídica; lista de palavras `PALAVRAS_JURIDICAS`,
+  fácil de aumentar), `editalParaVade` (só nomes de plano, disciplina e assunto dos planos jurídicos) e a leitura segura das mensagens.
+  `EditalDoAnfitriao` deve ser igual a `src/vade/edital.ts` do Tô Advogando.
+- `src/pages/VadeMecum.tsx`: a janela nasce na primeira visita e fica viva (escondida) fora de `#/vade`. Fala por `postMessage` só
+  com a mesma origem: recebe `vade:pronto`, `vade:titulo`, `vade:no-inicio`; manda `vade:edital` ao ficar pronto e quando os planos
+  mudam. Sem `vade:pronto` em 15 s: "O Vade Mecum não respondeu agora" e "Tentar de novo".
 
 ## Mentor de foco (cobrança opcional)
 
