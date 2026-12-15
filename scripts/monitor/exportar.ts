@@ -1,24 +1,26 @@
 // Exporta as questões pendentes de todas as pessoas, com o que cada uma já tem no caderno, para os agentes do Monitor.
 // Uso: npm run monitor:exportar [-- --por-lote 6]
-//      rodada automática (agendado.ps1): -- --ociosos 20 --automatico
+//      rodada automática (agendado.ps1): -- --automatico
 //        --ociosos N    só pessoas cuja questão pendente mais recente (cadastrada ou editada) está parada há N minutos
-//        --automatico   conta as tentativas em monitor/automatico.json: questão tentada há menos de 1 hora espera,
-//                       e depois de 3 tentativas sai da fila automática (fica para o dono)
+//                       (no --automatico, sem este argumento, vale a regra monitor.ocioso_min, hoje 20)
+//        --automatico   conta as tentativas em monitor/automatico.json: questão tentada há pouco (regra monitor.espera_falha_min,
+//                       hoje 1 hora) espera, e depois de monitor.tentativas_max (hoje 3) sai da fila automática (fica para o dono)
+// As regras monitor.* vêm do banco (tela Regras da administração) a cada rodada; o último valor lido fica em monitor/regras.json
+// e, sem banco nem arquivo, vale o padrão do código. --por-lote e --ociosos na linha de comando vencem a regra.
 // Só LEITURA no banco. Grava em monitor/ (pasta no .gitignore: são dados pessoais, nunca vão para o git).
 //   monitor/pendentes/AAAA-MM-DD-HHmm.json        tudo, para conferência
 //   monitor/lotes/AAAA-MM-DD-HHmm-lote-N.json     o que cada agente recebe (uma pessoa por lote; pessoa grande divide)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sql } from './api.ts';
-import { carimbo, MAX_TENTATIVAS, pessoasOciosas, registrarTentativas, separarPorTentativa, type Tentativas } from './fila.ts';
+import { carimbo, opcoesDaRodada, pessoasOciosas, registrarTentativas, separarPorTentativa, type Tentativas } from './fila.ts';
+import { ARQ_REGRAS, lerRegrasDoMonitor } from './regras.ts';
 
-const arg = (nome: string, padrao: number) => {
-  const i = process.argv.indexOf(`--${nome}`);
-  return i > 0 ? Math.max(1, Number(process.argv[i + 1]) || padrao) : padrao;
-};
-const PORLOTE = arg('por-lote', 6);
-const OCIOSOS = process.argv.includes('--ociosos') ? arg('ociosos', 20) : 0;
-const AUTOMATICO = process.argv.includes('--automatico');
+// As regras vêm do banco a cada rodada; se ele falhar, o último valor lido ou o padrão do código (nunca lança).
+const { regras, origem, problemas } = await lerRegrasDoMonitor();
+if (origem !== 'banco') console.log(`AVISO regras: usando ${origem === 'arquivo' ? `o último valor lido (${ARQ_REGRAS})` : 'o padrão do código'}`);
+for (const p of problemas) console.log(`AVISO regras: ${p}`);
+const { porLote: PORLOTE, ociosos: OCIOSOS, automatico: AUTOMATICO } = opcoesDaRodada(process.argv.slice(2), regras);
 const ARQ_TENTATIVAS = join('monitor', 'automatico.json');
 const agora = new Date();
 const dia = carimbo(agora);
@@ -68,11 +70,11 @@ if (OCIOSOS) {
 let tentativas: Tentativas = {};
 if (AUTOMATICO) {
   tentativas = existsSync(ARQ_TENTATIVAS) ? (JSON.parse(readFileSync(ARQ_TENTATIVAS, 'utf8')) as Tentativas) : {};
-  const r = separarPorTentativa(pendentes.map((q) => q.id), tentativas, agora);
-  if (r.espera.length) console.log(`${r.espera.length} questão(ões) tentada(s) há menos de 1 hora: espera(m).`);
+  const r = separarPorTentativa(pendentes.map((q) => q.id), tentativas, agora, regras.esperaMin, regras.tentativas);
+  if (r.espera.length) console.log(`${r.espera.length} questão(ões) tentada(s) há menos de ${regras.esperaMin} min: espera(m).`);
   for (const id of r.desistiu) {
     const q = pendentes.find((x) => x.id === id)!;
-    console.log(`DESISTIU: questão ${id} (${q.materia}) falhou ${MAX_TENTATIVAS} vezes na rodada automática. Rode o /monitor à mão e veja o que houve.`);
+    console.log(`DESISTIU: questão ${id} (${q.materia}) falhou ${regras.tentativas} vezes na rodada automática. Rode o /monitor à mão e veja o que houve.`);
   }
   const vai = new Set(r.vai);
   pendentes = pendentes.filter((q) => vai.has(q.id));

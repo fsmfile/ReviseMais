@@ -1,11 +1,39 @@
 // Regras da rodada automática do Monitor (scripts/monitor/agendado.ps1, a cada 5 minutos):
 // quem já parou de cadastrar há 20 minutos e quantas vezes cada questão já foi tentada.
+// Os números abaixo são o PADRÃO do código: o valor de verdade vem das regras monitor.* do banco (scripts/monitor/regras.ts).
 
 export const OCIOSO_MIN = 20;
 /** Rodada que falhou: espera este tempo antes de tentar a mesma questão de novo (não gastar tokens em sequência). */
 export const ESPERA_MIN = 60;
 /** Depois de tantas tentativas a questão sai da fila automática e fica para o dono olhar. */
 export const MAX_TENTATIVAS = 3;
+
+/** Questões de uma pessoa que vão juntas para a IA. */
+export const POR_LOTE = 6;
+
+/** As regras do Monitor que a rodada usa (as chaves monitor.* da tela Regras da administração). */
+export interface RegrasMonitor {
+  ociosoMin: number;
+  esperaMin: number;
+  tentativas: number;
+  porLote: number;
+}
+export const PADRAO_MONITOR: RegrasMonitor = { ociosoMin: OCIOSO_MIN, esperaMin: ESPERA_MIN, tentativas: MAX_TENTATIVAS, porLote: POR_LOTE };
+
+/** Inteiro >= 1 da linha de comando; qualquer outra coisa vale `padrao`. */
+function inteiroDoArg(argv: string[], nome: string, padrao: number): number {
+  const i = argv.indexOf(`--${nome}`);
+  if (i < 0) return padrao;
+  const n = Math.floor(Number(argv[i + 1]));
+  return n >= 1 ? n : padrao;
+}
+
+/** Opções da rodada: `--por-lote N` e `--ociosos N` mandam; sem `--ociosos`, vale a regra no `--automatico` e 0 fora dele. */
+export function opcoesDaRodada(argv: string[], r: RegrasMonitor): { porLote: number; ociosos: number; automatico: boolean } {
+  const automatico = argv.includes('--automatico');
+  const ociosos = argv.includes('--ociosos') ? inteiroDoArg(argv, 'ociosos', r.ociosoMin) : automatico ? r.ociosoMin : 0;
+  return { porLote: inteiroDoArg(argv, 'por-lote', r.porLote), ociosos, automatico };
+}
 
 export interface PendenteHora {
   user_id: string;

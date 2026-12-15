@@ -1,8 +1,9 @@
 // "Ignored Build Step" da Vercel (ignoreCommand do vercel.json): roda antes de cada publicação.
 // Sai com 0 para NÃO publicar e com 1 para publicar.
 //
-// Não publica quando tudo o que mudou desde a última publicação deste ramo é documentação: a pasta docs/ ou arquivos .md
-// fora de src/, public/ e api/ (CLAUDE.md, README.md, .claude/...). Motivo: todo build grava commit e data na versão
+// Não publica quando tudo o que mudou desde a última publicação deste ramo é documentação (a pasta docs/ ou arquivos .md
+// fora de src/, public/ e api/: CLAUDE.md, README.md, .claude/...) ou código que roda só no PC ou na Vercel, nunca no app:
+// a pasta scripts/monitor/ e este próprio arquivo. Motivo: todo build grava commit e data na versão
 // (vite.config.ts), o app instalado acha "versão nova" e recarrega a página sozinho de quem está estudando.
 // Na dúvida (primeira publicação do ramo, commit anterior fora do clone raso, erro do git), publica.
 //
@@ -31,8 +32,9 @@ try {
 if (!arquivos.length) publicar('nada mudou desde a publicação anterior (publicação refeita de propósito)');
 
 const ehDocumentacao = (a) => a.startsWith('docs/') || (a.toLowerCase().endsWith('.md') && !/^(src|public|api)\//.test(a));
-const outros = arquivos.filter((a) => !ehDocumentacao(a));
+const foraDoApp = (a) => a.startsWith('scripts/monitor/') || a === 'scripts/vercel-pular-build.mjs';
+const outros = arquivos.filter((a) => !ehDocumentacao(a) && !foraDoApp(a));
 if (outros.length) publicar(`${outros.length} arquivo(s) além de documentação desde ${anterior.slice(0, 7)}, ex.: ${outros.slice(0, 5).join(', ')}`);
 
-console.log(`Não publicar: desde ${anterior.slice(0, 7)} só mudou documentação (${arquivos.join(', ')}).`);
+console.log(`Não publicar: desde ${anterior.slice(0, 7)} só mudou documentação ou o que roda fora do app (${arquivos.join(', ')}).`);
 process.exit(0);

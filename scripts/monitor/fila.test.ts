@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { carimbo, pessoasOciosas, registrarTentativas, separarPorTentativa } from './fila';
+import { carimbo, opcoesDaRodada, PADRAO_MONITOR, pessoasOciosas, registrarTentativas, separarPorTentativa } from './fila';
+import { regrasDoMonitor } from './regras';
 
 const agora = new Date('2026-11-18T15:00:00Z');
 const min = (m: number) => new Date(agora.getTime() - m * 60_000).toISOString();
@@ -44,5 +45,34 @@ describe('tentativas (não gastar tokens repetindo uma rodada que falhou)', () =
 describe('nome dos lotes', () => {
   it('data e hora locais, para várias rodadas no mesmo dia não se sobreporem', () => {
     expect(carimbo(new Date(2026, 10, 18, 9, 5))).toBe('2026-11-18-0905');
+  });
+});
+
+describe('opcoesDaRodada (as regras do banco mandam, a linha de comando vence)', () => {
+  it('--automatico usa o padrão: 6 por lote e 20 minutos ociosos', () => {
+    expect(opcoesDaRodada(['--automatico'], PADRAO_MONITOR)).toEqual({ porLote: 6, ociosos: 20, automatico: true });
+  });
+  it('--ociosos na linha de comando vence a regra', () => {
+    expect(opcoesDaRodada(['--ociosos', '15', '--automatico'], PADRAO_MONITOR).ociosos).toBe(15);
+  });
+  it('sem --automatico nem --ociosos: ociosos 0 e não automático', () => {
+    expect(opcoesDaRodada([], PADRAO_MONITOR)).toEqual({ porLote: 6, ociosos: 0, automatico: false });
+  });
+  it('--por-lote vence a regra', () => {
+    expect(opcoesDaRodada(['--por-lote', '3'], PADRAO_MONITOR).porLote).toBe(3);
+  });
+  it('--automatico com ociosoMin 30 na regra: 30', () => {
+    expect(opcoesDaRodada(['--automatico'], { ...PADRAO_MONITOR, ociosoMin: 30 }).ociosos).toBe(30);
+  });
+  it('valor inválido na linha de comando (0, texto) cai na regra', () => {
+    expect(opcoesDaRodada(['--por-lote', 'x', '--ociosos', '0', '--automatico'], { ...PADRAO_MONITOR, porLote: 8, ociosoMin: 25 })).toEqual({ porLote: 8, ociosos: 25, automatico: true });
+  });
+});
+
+describe('regrasDoMonitor', () => {
+  it('converte as chaves', () => {
+    expect(
+      regrasDoMonitor({ 'monitor.ocioso_min': 30, 'monitor.espera_falha_min': 90, 'monitor.tentativas_max': 5, 'monitor.questoes_por_lote': 8 }),
+    ).toEqual({ ociosoMin: 30, esperaMin: 90, tentativas: 5, porLote: 8 });
   });
 });

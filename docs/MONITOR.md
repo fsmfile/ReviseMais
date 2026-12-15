@@ -37,9 +37,10 @@ Sem a tabela (migração não rodada), o app avisa na tela e o resto segue igual
 
 **Sozinho (fase de testes, poucas pessoas):** a tarefa do Windows "EstudeMais - Monitor" chama `scripts/monitor/agendado.vbs` a cada 5 minutos (sem abrir janela), que chama `agendado.ps1`:
 
-- Checagem barata, sem Claude: `exportar -- --ociosos 20 --automatico` só exporta quem está há **20 minutos sem cadastrar nem editar** questão pendente. Se a pessoa cadastra outra no meio, a contagem dela recomeça; quem ainda está cadastrando não segura os outros. Na prática o comentário sai entre 20 e 25 minutos depois da última questão, mais o tempo da rodada.
+- Checagem barata, sem Claude: `exportar -- --automatico` só exporta quem está há **20 minutos sem cadastrar nem editar** questão pendente (a regra `monitor.ocioso_min`). Se a pessoa cadastra outra no meio, a contagem dela recomeça; quem ainda está cadastrando não segura os outros. Na prática o comentário sai entre 20 e 25 minutos depois da última questão, mais o tempo da rodada.
 - Só quando sai lote novo, roda o Claude Code sem janela (`claude -p`), do passo 2 ao 5 da skill, só com esses lotes. Permissões restritas ao que o Monitor usa (o texto das questões vem das pessoas: nada de comando livre).
-- Rodada que falha não fica gastando tokens: a questão espera 1 hora para nova tentativa e, depois de 3, sai da fila automática (`monitor/automatico.json`) com uma linha `DESISTIU` em `monitor/logs/AAAA-MM-DD_avisos.log`.
+- Rodada que falha não fica gastando tokens: a questão espera 1 hora para nova tentativa (`monitor.espera_falha_min`) e, depois de 3 (`monitor.tentativas_max`), sai da fila automática (`monitor/automatico.json`) com uma linha `DESISTIU` em `monitor/logs/AAAA-MM-DD_avisos.log`.
+- Os 20 minutos, a 1 hora, as 3 tentativas e as 6 questões por lote (`monitor.questoes_por_lote`) são **regras** `monitor.*`: mudam na tela Regras da administração do Tô Advogando, e o Node as lê do banco a cada rodada. O último valor lido fica em `monitor/regras.json`; sem banco (ou antes da migração das regras), vale o último valor e, sem ele, o padrão do código (`scripts/monitor/fila.ts`). Se isso acontecer, a checagem escreve `AVISO regras: usando ...` em `ultima-checagem.txt`. `--ociosos N` e `--por-lote N` na linha de comando vencem a regra.
 - Logs: `monitor/logs/AAAA-MM-DD_HHmm.log` (cada rodada com Claude) e `monitor/logs/ultima-checagem.txt` (a checagem mais recente). Só roda com o dono logado no Windows; com o PC desligado, roda quando ele volta.
 - Pausar: desabilitar a tarefa no Agendador de Tarefas.
 

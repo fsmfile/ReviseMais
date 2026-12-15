@@ -1,7 +1,9 @@
 ﻿# Rodada automática do Monitor, chamada pelo Agendador de Tarefas do Windows (tarefa "EstudeMais - Monitor",
 # a cada 5 minutos, por agendado.vbs para não abrir janela).
-# 1. Checagem barata, sem Claude: exporta só quem está há 20 min sem cadastrar nem editar questão pendente
-#    (cadastrou outra no meio? a contagem dessa pessoa recomeça). Questão que falhou espera 1 hora; depois de 3 vezes, sai da fila.
+# 1. Checagem barata, sem Claude: exporta só quem está parado sem cadastrar nem editar questão pendente
+#    (cadastrou outra no meio? a contagem dessa pessoa recomeça). Questão que falhou espera um tempo; depois de algumas vezes, sai da fila.
+#    Os tempos, as tentativas e o tamanho do lote são as regras monitor.* do banco (tela Regras da administração), lidas pelo Node a cada
+#    rodada (último valor em monitor/regras.json; sem banco, o padrão do código: 20 min, 1 hora, 3 vezes, 6 por lote). Nada disso passa por aqui.
 # 2. Só se saiu lote novo: o Claude Code (sem janela) faz o passo 2 de .claude/skills/monitor/SKILL.md (comentar) só com esses lotes.
 # 3. Este script confere (aplicar --simular); se houver recusa, chama o Claude uma vez para refazer só os recusados; e grava (aplicar).
 # Logs em monitor/logs/ (fora do git: dados pessoais). A última checagem fica em monitor/logs/ultima-checagem.txt.
@@ -27,7 +29,7 @@ $env:NODE_USE_SYSTEM_CA = '1'
 
 # 1. Checagem
 $antes = @(if (Test-Path $lotes) { Get-ChildItem $lotes -Filter *.json | ForEach-Object Name })
-$saida = & $node scripts/monitor/rodar.mjs exportar --ociosos 20 --automatico 2>&1 | ForEach-Object { "$_" } | Out-String
+$saida = & $node scripts/monitor/rodar.mjs exportar --automatico 2>&1 | ForEach-Object { "$_" } | Out-String
 $codigo = $LASTEXITCODE
 $novos = @(Get-ChildItem $lotes -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $antes -notcontains $_.Name } | Sort-Object Name | ForEach-Object Name)
 "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') (codigo $codigo)`r`n$saida" | Out-File -Encoding utf8 (Join-Path $logs 'ultima-checagem.txt')

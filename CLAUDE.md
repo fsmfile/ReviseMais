@@ -11,7 +11,8 @@ as chaves internas (`revisemais:*` no localStorage, UIDs do calendário) continu
   que acompanha o `main`): `git push origin HEAD:main HEAD:claude/revisemais-inicial`.
 - Push só de documentação **não publica** (desde 03/12/2026): o `ignoreCommand` do `vercel.json` roda
   `scripts/vercel-pular-build.mjs`, que compara com o commit da última publicação do ramo e cancela o build quando só mudou
-  `docs/` ou `.md` fora de `src/`, `public/` e `api/`. Motivo: todo build vira versão nova e o app instalado recarrega a
+  `docs/` ou `.md` fora de `src/`, `public/` e `api/`; push só de `scripts/monitor/` (ou do próprio `scripts/vercel-pular-build.mjs`)
+  também não publica, pois rodam só no PC ou na Vercel, nunca no app. Motivo: todo build vira versão nova e o app instalado recarrega a
   página sozinho de quem está estudando. Na Vercel essa publicação aparece como "Canceled" e o site fica na versão anterior;
   o texto vai junto no próximo push com código. Para publicar mesmo assim: "Redeploy" no painel, desmarcando
   "Use project's Ignore Build Step".
