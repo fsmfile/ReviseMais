@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { chegadaDoLink, mesclagemDisponivel, modoLocal, supabase, tabelasFaltando } from './lib/backend';
+import { chegadaDoLink, esquecerLinkDeSenha, mesclagemDisponivel, modoLocal, supabase, tabelasFaltando, temLinkDeSenha } from './lib/backend';
 import { MSG_LINK_VENCIDO } from './lib/linkDeSenha';
-import { MARCADOR_NOVA_SENHA, recuperandoNoInicio, telaDaConta } from './lib/novaSenha';
+import { avisoSaiNoEvento, MARCADOR_NOVA_SENHA, recuperandoNoInicio, telaDaConta } from './lib/novaSenha';
 import { nomeCurto } from './lib/abreviar';
 import { useArrastarOrdem } from './lib/arrastar';
 import { planosAtivos, planosEncerrados } from './lib/concursos';
@@ -43,6 +43,10 @@ export function App() {
   // O aviso de link vencido vale só para este momento: some ao trocar de tela, ao entrar e ao sair.
   const [avisoAtivo, setAvisoAtivo] = useState(chegadaDoLink === 'link_vencido');
   const [recuperando, setRecuperando] = useState(() => recuperandoNoInicio(chegadaDoLink, sessionStorage.getItem(MARCADOR_NOVA_SENHA)));
+  // Chegou pelo link da administração (#token_hash=…): a tela Nova senha abre, com ou sem sessão, até salvar ou sair.
+  const [comLink, setComLink] = useState(temLinkDeSenha);
+  // Havia sessão antes deste evento? O Supabase manda SIGNED_IN também quando só recupera a sessão (voltar à aba).
+  const haviaSessao = useRef(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -56,7 +60,8 @@ export function App() {
     const { data } = supabase.auth.onAuthStateChange((e, s) => {
       setSessao(s);
       if (e === 'PASSWORD_RECOVERY') setRecuperando(true);
-      if (e === 'SIGNED_IN' || e === 'SIGNED_OUT') setAvisoAtivo(false);
+      if (avisoSaiNoEvento(e, haviaSessao.current)) setAvisoAtivo(false);
+      haviaSessao.current = !!s;
       if (e === 'SIGNED_OUT') {
         setRecuperando(false);
         sessionStorage.removeItem(MARCADOR_NOVA_SENHA);
@@ -65,14 +70,18 @@ export function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const tela = telaDaConta({ modoLocal, sessao: sessao === undefined ? undefined : !!sessao, recuperando });
+  const tela = telaDaConta({ modoLocal, sessao: sessao === undefined ? undefined : !!sessao, recuperando, comLink });
   if (tela === 'carregando') return <div className="carregando">Carregando…</div>;
   if (tela === 'login') return <Login aviso={avisoAtivo ? MSG_LINK_VENCIDO : undefined} />;
   if (tela === 'nova_senha')
     return (
       <NovaSenha
         email={sessao?.user.email}
+        comSessao={!!sessao}
         aoTerminar={() => {
+          // Continuar, Agora não ou Ir para o login: o token do link é esquecido e sai do endereço (sem uso, o link vence sozinho).
+          esquecerLinkDeSenha();
+          setComLink(false);
           sessionStorage.removeItem(MARCADOR_NOVA_SENHA);
           setRecuperando(false);
         }}

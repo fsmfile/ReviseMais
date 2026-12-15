@@ -24,15 +24,29 @@ export function mensagemDaSenha(erro: { message: string; code?: string } | null)
   return `Não deu certo: ${erro.message}`;
 }
 
+/**
+ * Qual tela abre. `comLink`: chegou pelo link da administração (`#token_hash=…`) e ainda não salvou nem saiu: a tela Nova senha abre
+ * mesmo sem sessão, porque o link só é usado no "Salvar a nova senha".
+ */
 export function telaDaConta(p: {
   modoLocal: boolean;
   sessao: boolean | undefined;
   recuperando: boolean;
+  comLink?: boolean;
 }): 'carregando' | 'login' | 'nova_senha' | 'app' {
   if (p.modoLocal) return 'app';
   if (p.sessao === undefined) return 'carregando';
+  if (p.comLink) return 'nova_senha';
   if (!p.sessao) return 'login';
   return p.recuperando ? 'nova_senha' : 'app';
+}
+
+/**
+ * O aviso de link vencido sai ao entrar de verdade (`SIGNED_IN` sem sessão antes) e ao sair. O Supabase também manda `SIGNED_IN`
+ * quando só recupera a sessão que já havia (voltar à aba, por exemplo): aí o aviso fica.
+ */
+export function avisoSaiNoEvento(evento: string, haviaSessao: boolean): boolean {
+  return evento === 'SIGNED_OUT' || (evento === 'SIGNED_IN' && !haviaSessao);
 }
 
 export function recuperandoNoInicio(chegada: ChegadaDoLink, marcador: string | null): boolean {

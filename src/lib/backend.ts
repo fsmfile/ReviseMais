@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Dados, Tabela } from './types';
-import { lerChegadaDoLink } from './linkDeSenha';
+import { lerChegadaDoLink, tokenDoLink } from './linkDeSenha';
 import { MARCADOR_NOVA_SENHA } from './novaSenha';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -14,15 +14,40 @@ export const emManutencao = import.meta.env.VITE_MANUTENCAO === '1';
  * **antes** do createClient, porque o Supabase limpa o `#...` ao processar o link.
  */
 export const chegadaDoLink = lerChegadaDoLink(typeof location === 'undefined' ? '' : location.hash);
+/**
+ * O token do link de nova senha que a administração gera (`#token_hash=…&type=recovery`), só em memória: nunca é guardado nem
+ * impresso. Abrir a página não o usa (o Supabase ignora esse #, sem access_token nem error); só o "Salvar a nova senha" o usa. O # fica
+ * no endereço até a senha ser salva ou a pessoa sair da tela Nova senha: assim a recarga (versão nova do app) reabre a tela sem
+ * guardar nada.
+ */
+let tokenDoLinkDeSenha = tokenDoLink(typeof location === 'undefined' ? '' : location.hash);
 if (typeof sessionStorage !== 'undefined' && typeof history !== 'undefined') {
-  if (chegadaDoLink === 'nova_senha') {
-    // Só o marcador, nunca o token. O hash fica: o Supabase precisa dele.
+  if (chegadaDoLink === 'nova_senha' && tokenDoLinkDeSenha === null) {
+    // Link do "Esqueci a senha": só o marcador, nunca o token. O hash fica: o Supabase precisa dele.
     sessionStorage.setItem(MARCADOR_NOVA_SENHA, '1');
   } else if (chegadaDoLink === 'link_vencido') {
     sessionStorage.removeItem(MARCADOR_NOVA_SENHA);
     // O aviso não pode voltar ao recarregar e a rota não deve ver o `#error=...`.
     history.replaceState(history.state, '', location.pathname + location.search);
   }
+}
+
+/** Chegou pelo link da administração e ainda não salvou nem saiu. */
+export const temLinkDeSenha = () => tokenDoLinkDeSenha !== null;
+/** O token, para o verifyOtp do "Salvar a nova senha" (e só para ele). */
+export const tokenDoLinkAtual = () => tokenDoLinkDeSenha;
+/** O verifyOtp respondeu: o token não vale mais (o link foi gasto ou venceu). */
+export function esquecerTokenDoLink(): void {
+  tokenDoLinkDeSenha = null;
+}
+/** Tira do endereço o # do link da administração (só ele: uma rota do app fica). */
+export function tirarLinkDoEndereco(): void {
+  if (tokenDoLink(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
+}
+/** Saiu da tela Nova senha: o token é esquecido e sai do endereço. Se não foi usado, o link continua sem uso até vencer. */
+export function esquecerLinkDeSenha(): void {
+  esquecerTokenDoLink();
+  tirarLinkDoEndereco();
 }
 
 export const supabase: SupabaseClient | null = url && chave && !emManutencao ? createClient(url, chave) : null;

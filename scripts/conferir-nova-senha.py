@@ -63,6 +63,15 @@ def hash_recovery(token):
 HASH_VENCIDO = ('#error=access_denied&error_code=otp_expired&'
                 'error_description=Email+link+is+invalid+or+has+expired')
 
+# O link da administracao: o endereco do app com o token_hash no # (inventados: o "bom" cria a sessao, o "vencido" da 403).
+# Nunca sao impressos: o script so confere.
+TOKEN_BOM = '0f1e2d3c' * 7
+TOKEN_VENCIDO = '9a8b7c6d' * 7
+
+
+def hash_do_link(token):
+    return f'#token_hash={token}&type=recovery'
+
 
 def sessao_guardada():
     agora = int(time.time())
@@ -88,6 +97,9 @@ class Cenario:
 
     def __init__(self, browser, largura, sessao=False):
         self.puts = []
+        # verifies: so qual token veio ('bom', 'vencido' ou 'outro'), nunca o token; ordem: a sequencia de verify e PUT.
+        self.verifies = []
+        self.ordem = []
         self.erros = []
         self.fora = []
         self.ctx = browser.new_context(viewport={'width': largura, 'height': 800}, service_workers='block')
@@ -108,9 +120,24 @@ class Cenario:
             return route.continue_()
         if url.startswith('https://projeto-de-teste.invalid/'):
             caminho = url.split('.invalid', 1)[1].split('?')[0]
+            if caminho == '/auth/v1/verify' and req.method == 'POST':
+                corpo = req.post_data_json or {}
+                qual = 'outro'
+                if corpo.get('type') == 'recovery':
+                    qual = {TOKEN_BOM: 'bom', TOKEN_VENCIDO: 'vencido'}.get(corpo.get('token_hash'), 'outro')
+                self.verifies.append(qual)
+                self.ordem.append('verify')
+                if qual != 'bom':
+                    return route.fulfill(status=403, content_type='application/json', body=json.dumps(
+                        {'code': 403, 'error_code': 'otp_expired', 'msg': 'Email link is invalid or has expired'}))
+                agora = int(time.time())
+                return route.fulfill(status=200, content_type='application/json', body=json.dumps({
+                    'access_token': jwt_inventado(agora), 'refresh_token': 'rt-inventado', 'token_type': 'bearer',
+                    'expires_in': 3600, 'expires_at': agora + 3600, 'user': CONTA}))
             if caminho == '/auth/v1/user':
                 if req.method == 'PUT':
                     corpo = req.post_data_json or {}
+                    self.ordem.append('put')
                     self.puts.append(corpo)
                     return route.fulfill(status=200, content_type='application/json', body=json.dumps(CONTA))
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps(CONTA))
@@ -284,6 +311,11 @@ def cenario_vencido_com_sessao(browser, largura):
         confere('error=' not in c.page.evaluate('location.hash'), f'{nome}: o #error= continua no endereco')
         c.sem_rolagem_lateral(nome)
         foto(c.page, f'vencido-com-sessao-{largura}')
+        # Voltar a aba: o Supabase recupera a sessao que ja havia e manda SIGNED_IN; o aviso tem de ficar.
+        c.page.evaluate("window.dispatchEvent(new Event('visibilitychange'))")
+        c.page.wait_for_timeout(1200)
+        confere(c.page.locator('.conteudo > p.erro-texto').count() == 1,
+                f'{nome}: o aviso sumiu quando o Supabase recuperou a sessao ao voltar a aba')
         c.page.evaluate("location.hash = '#/hoje'")
         c.page.wait_for_timeout(500)
         confere(not ver(c.page, MSG_VENCIDO, 500), f'{nome}: o aviso continuou depois de trocar de rota')
@@ -295,6 +327,114 @@ def cenario_vencido_com_sessao(browser, largura):
         except Exception:
             reprovar(f'{nome}: depois de Sair nao apareceu o login')
         confere(not ver(c.page, MSG_VENCIDO, 500), f'{nome}: o login mostrou o aviso de link vencido depois de Sair')
+        c.fim(nome)
+    finally:
+        c.fechar()
+
+
+def sem_token_no_endereco(page):
+    return 'token_hash' not in page.evaluate('location.hash')
+
+
+def token_guardado(page, token):
+    return page.evaluate(
+        "(t) => [localStorage, sessionStorage].some((s) => Object.entries(s).some(([k, v]) => k.includes(t) || String(v).includes(t)))",
+        token)
+
+
+def cenario_link_da_administracao(browser, largura):
+    """(a) abrir sem login: Nova senha e nenhum verify; (d) recarregar: continua; (b) Salvar com toque duplo: um verify e um PUT."""
+    nome = f'link-{largura}'
+    print(f'[{nome}] link da administracao (token_hash): abrir, recarregar, salvar com toque duplo')
+    c = Cenario(browser, largura)
+    try:
+        c.abrir(hash_do_link(TOKEN_BOM))
+        confere(tela_nova_senha(c.page), f'{nome}: "Nova senha" nao apareceu em 4 s sem login')
+        c.page.wait_for_timeout(2000)
+        confere(tela_nova_senha(c.page, 500), f'{nome}: a tela Nova senha foi trocada por outra')
+        confere(not c.verifies, f'{nome}: abrir o link mandou {len(c.verifies)} verify (a previa do WhatsApp gastaria o link)')
+        confere(not sem_token_no_endereco(c.page), f'{nome}: o # do link saiu antes de salvar (a recarga perderia a tela)')
+        confere(not token_guardado(c.page, TOKEN_BOM), f'{nome}: o token do link foi guardado no armazenamento')
+        c.sem_rolagem_lateral(nome)
+        foto(c.page, f'link-{largura}')
+        c.page.reload()
+        confere(tela_nova_senha(c.page), f'{nome}: depois de recarregar "Nova senha" nao voltou')
+        c.page.wait_for_timeout(800)
+        confere(not c.verifies, f'{nome}: recarregar mandou verify')
+        preencher(c.page, SENHA, SENHA)
+        c.page.get_by_role('button', name='Salvar a nova senha').dblclick()
+        confere(ver(c.page, 'Senha alterada.', 4000), f'{nome}: faltou "Senha alterada."')
+        c.page.wait_for_timeout(400)
+        print(f'  pedidos ao Auth no Salvar: {" > ".join(c.ordem)}')
+        confere(c.verifies == ['bom'], f'{nome}: o Salvar devia mandar um verify com o token do link ({c.verifies})')
+        confere(c.ordem == ['verify', 'put'], f'{nome}: esperava um verify e depois um PUT ({c.ordem})')
+        confere(bool(c.puts) and c.puts[0].get('password') == SENHA, f'{nome}: o PUT nao levou a senha digitada')
+        confere(sem_token_no_endereco(c.page), f'{nome}: o token_hash continua no endereco depois de salvar')
+        confere(not token_guardado(c.page, TOKEN_BOM), f'{nome}: o token do link foi guardado no armazenamento')
+        if largura == 320:
+            foto(c.page, 'link-senha-alterada-320')
+        c.page.get_by_role('button', name='Continuar').click()
+        confere(no_app(c.page), f'{nome}: Continuar nao levou ao app')
+        c.fim(nome)
+    finally:
+        c.fechar()
+
+
+def cenario_link_vencido(browser, largura):
+    """(c) link vencido ou ja usado: o aviso na tela Nova senha, nenhum PUT, o # sai, Ir para o login leva ao login."""
+    nome = f'link-vencido-{largura}'
+    print(f'[{nome}] link da administracao vencido: aviso ao salvar, nenhum PUT')
+    c = Cenario(browser, largura)
+    try:
+        c.abrir(hash_do_link(TOKEN_VENCIDO))
+        confere(tela_nova_senha(c.page), f'{nome}: "Nova senha" nao apareceu em 4 s')
+        confere(not c.verifies, f'{nome}: abrir o link vencido mandou verify')
+        preencher(c.page, SENHA, SENHA)
+        c.page.get_by_role('button', name='Salvar a nova senha').dblclick()
+        confere(ver(c.page, MSG_VENCIDO, 4000), f'{nome}: o link vencido nao mostrou o aviso ao salvar')
+        c.page.wait_for_timeout(400)
+        confere(c.verifies == ['vencido'], f'{nome}: o link vencido devia mandar um verify so ({len(c.verifies)})')
+        confere(not c.puts, f'{nome}: o link vencido mandou {len(c.puts)} PUT com a senha')
+        confere(sem_token_no_endereco(c.page), f'{nome}: depois do link vencido o token_hash continua no endereco')
+        c.sem_rolagem_lateral(nome)
+        foto(c.page, f'link-vencido-{largura}')
+        c.page.get_by_role('button', name='Ir para o login').click()
+        try:
+            c.page.get_by_role('button', name='Entrar', exact=True).wait_for(state='visible', timeout=4000)
+        except Exception:
+            reprovar(f'{nome}: "Ir para o login" nao levou ao login')
+        confere(not c.puts and c.verifies == ['vencido'], f'{nome}: pedido inesperado ao Auth')
+        # O navegador anota no console o 403 que o Supabase de mentira devolveu ao verify (o mesmo do Supabase de verdade com o link
+        # vencido): e a resposta esperada, nao erro do app. Sai uma linha dessas por verify vencido; qualquer outro erro continua valendo.
+        esperado = 'Failed to load resource: the server responded with a status of 403'
+        for _ in c.verifies:
+            for i, e in enumerate(c.erros):
+                if e.startswith(esperado):
+                    del c.erros[i]
+                    break
+        c.fim(nome)
+    finally:
+        c.fechar()
+
+
+def cenario_link_agora_nao(browser, largura):
+    """(e) Agora nao sem salvar: o # sai, nada vai ao Auth, recarregar nao reabre a tela."""
+    nome = f'link-agora-nao-{largura}'
+    print(f'[{nome}] link da administracao: Agora nao sem salvar')
+    c = Cenario(browser, largura)
+    try:
+        c.abrir(hash_do_link(TOKEN_BOM))
+        confere(tela_nova_senha(c.page), f'{nome}: "Nova senha" nao apareceu em 4 s')
+        c.page.get_by_role('button', name='Agora não').click()
+        try:
+            c.page.get_by_role('button', name='Entrar', exact=True).wait_for(state='visible', timeout=4000)
+        except Exception:
+            reprovar(f'{nome}: Agora nao, sem login, nao levou ao login')
+        confere(sem_token_no_endereco(c.page), f'{nome}: depois de Agora nao o token_hash continua no endereco')
+        c.page.reload()
+        c.page.wait_for_timeout(800)
+        confere(not tela_nova_senha(c.page, 500), f'{nome}: Nova senha voltou depois de Agora nao e recarga')
+        confere(not c.verifies and not c.puts, f'{nome}: Agora nao mandou pedido ao Auth')
         c.fim(nome)
     finally:
         c.fechar()
@@ -329,6 +469,9 @@ def main():
                     cenario_vencido_sem_sessao(browser, largura)
                     cenario_vencido_com_sessao(browser, largura)
                     cenario_rota_sem_sessao(browser, largura)
+                    cenario_link_da_administracao(browser, largura)
+                    cenario_link_vencido(browser, largura)
+                    cenario_link_agora_nao(browser, largura)
             finally:
                 browser.close()
     finally:

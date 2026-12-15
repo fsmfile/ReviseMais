@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conferirSenhas, MARCADOR_NOVA_SENHA, mensagemDaSenha, recuperandoNoInicio, telaDaConta } from './novaSenha';
+import { avisoSaiNoEvento, conferirSenhas, MARCADOR_NOVA_SENHA, mensagemDaSenha, recuperandoNoInicio, telaDaConta } from './novaSenha';
 
 describe('conferirSenhas', () => {
   it('menos de 6 caracteres', () => {
@@ -57,6 +57,34 @@ describe('telaDaConta', () => {
   it('modo local: app', () => {
     expect(telaDaConta({ modoLocal: true, sessao: false, recuperando: false })).toBe('app');
     expect(telaDaConta({ modoLocal: true, sessao: undefined, recuperando: true })).toBe('app');
+  });
+  it('link da administração (token_hash): nova senha mesmo sem sessão', () => {
+    expect(telaDaConta({ modoLocal: false, sessao: false, recuperando: false, comLink: true })).toBe('nova_senha');
+    expect(telaDaConta({ modoLocal: false, sessao: true, recuperando: false, comLink: true })).toBe('nova_senha');
+  });
+  it('link da administração: carregando enquanto a sessão não é lida; no modo local, o app', () => {
+    expect(telaDaConta({ modoLocal: false, sessao: undefined, recuperando: false, comLink: true })).toBe('carregando');
+    expect(telaDaConta({ modoLocal: true, sessao: false, recuperando: false, comLink: true })).toBe('app');
+  });
+  it('sem o link, nada muda', () => {
+    expect(telaDaConta({ modoLocal: false, sessao: false, recuperando: false, comLink: false })).toBe('login');
+    expect(telaDaConta({ modoLocal: false, sessao: true, recuperando: false, comLink: false })).toBe('app');
+  });
+});
+
+describe('avisoSaiNoEvento (o aviso de link vencido)', () => {
+  it('sai ao entrar de verdade (não havia sessão) e ao sair', () => {
+    expect(avisoSaiNoEvento('SIGNED_IN', false)).toBe(true);
+    expect(avisoSaiNoEvento('SIGNED_OUT', true)).toBe(true);
+    expect(avisoSaiNoEvento('SIGNED_OUT', false)).toBe(true);
+  });
+  it('fica quando o Supabase só recupera a sessão que já havia (voltar à aba, renovar o token)', () => {
+    expect(avisoSaiNoEvento('SIGNED_IN', true)).toBe(false);
+    expect(avisoSaiNoEvento('TOKEN_REFRESHED', true)).toBe(false);
+    expect(avisoSaiNoEvento('INITIAL_SESSION', false)).toBe(false);
+    expect(avisoSaiNoEvento('INITIAL_SESSION', true)).toBe(false);
+    expect(avisoSaiNoEvento('USER_UPDATED', true)).toBe(false);
+    expect(avisoSaiNoEvento('PASSWORD_RECOVERY', false)).toBe(false);
   });
 });
 
