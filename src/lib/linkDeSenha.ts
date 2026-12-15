@@ -1,5 +1,5 @@
 /**
- * Arquivo compartilhado com o Tô Advogando (`src/link-de-senha.ts`): igual nos dois, mude nos dois.
+ * Arquivo compartilhado: EstudeMais `src/lib/linkDeSenha.ts` e Tô Advogando `src/link-de-senha.ts` (AdvogandoGame). Mude nos dois.
  * Puro: não toca em `location`, `history` nem `sessionStorage`. Quem chama passa o `location.hash`.
  */
 

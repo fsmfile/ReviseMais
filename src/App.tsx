@@ -40,6 +40,8 @@ import { editalParaVade, temDireito } from './lib/vade';
 export function App() {
   const [sessao, setSessao] = useState<Session | null | undefined>(modoLocal ? null : undefined);
   // Chegou pelo link de nova senha (lido do endereço no carregamento do módulo) ou recarregou no meio da tela Nova senha.
+  // O aviso de link vencido vale só para este momento: some ao trocar de tela, ao entrar e ao sair.
+  const [avisoAtivo, setAvisoAtivo] = useState(chegadaDoLink === 'link_vencido');
   const [recuperando, setRecuperando] = useState(() => recuperandoNoInicio(chegadaDoLink, sessionStorage.getItem(MARCADOR_NOVA_SENHA)));
 
   useEffect(() => {
@@ -54,6 +56,7 @@ export function App() {
     const { data } = supabase.auth.onAuthStateChange((e, s) => {
       setSessao(s);
       if (e === 'PASSWORD_RECOVERY') setRecuperando(true);
+      if (e === 'SIGNED_IN' || e === 'SIGNED_OUT') setAvisoAtivo(false);
       if (e === 'SIGNED_OUT') {
         setRecuperando(false);
         sessionStorage.removeItem(MARCADOR_NOVA_SENHA);
@@ -64,7 +67,7 @@ export function App() {
 
   const tela = telaDaConta({ modoLocal, sessao: sessao === undefined ? undefined : !!sessao, recuperando });
   if (tela === 'carregando') return <div className="carregando">Carregando…</div>;
-  if (tela === 'login') return <Login aviso={chegadaDoLink === 'link_vencido' ? MSG_LINK_VENCIDO : undefined} />;
+  if (tela === 'login') return <Login aviso={avisoAtivo ? MSG_LINK_VENCIDO : undefined} />;
   if (tela === 'nova_senha')
     return (
       <NovaSenha
@@ -77,7 +80,7 @@ export function App() {
     );
   return (
     <ProvedorDados chave={sessao?.user.id ?? 'local'}>
-      <Estrutura email={sessao?.user.email} aviso={chegadaDoLink === 'link_vencido' ? MSG_LINK_VENCIDO : undefined} />
+      <Estrutura email={sessao?.user.email} aviso={avisoAtivo ? MSG_LINK_VENCIDO : undefined} aoTrocarRota={() => setAvisoAtivo(false)} />
     </ProvedorDados>
   );
 }
@@ -125,14 +128,13 @@ const SECOES: { titulo: string; itens: ItemMenu[] }[] = [
   { titulo: 'Avisos', itens: [FERRAMENTAS[2]] },
 ];
 
-function Estrutura({ email, aviso }: { email?: string; aviso?: string }) {
+function Estrutura({ email, aviso, aoTrocarRota }: { email?: string; aviso?: string; aoTrocarRota: () => void }) {
   const rota = useRota();
   // O aviso de link vencido some na primeira troca de rota.
   const rotaInicial = useRef(rota);
-  const [avisoAberto, setAvisoAberto] = useState(!!aviso);
   useEffect(() => {
-    if (rota !== rotaInicial.current) setAvisoAberto(false);
-  }, [rota]);
+    if (rota !== rotaInicial.current) aoTrocarRota();
+  }, [rota, aoTrocarRota]);
   const larga = useTelaLarga();
   const { dados, carregando, acoes, executar } = useDados();
   // Concurso encerrado sai das abas (fica em Concursos encerrados).
@@ -251,7 +253,7 @@ function Estrutura({ email, aviso }: { email?: string; aviso?: string }) {
         <MenuLateral rota={rota} email={email} contadores={{ questoes: questoesNovas }} temEncerrados={temEncerrados} temVade={temVade} aoFechar={() => setMenuAberto(false)} sair={sair} />
       )}
       <div className="conteudo">
-        {aviso && avisoAberto && (
+        {aviso && (
           <p className="erro-texto" role="status">
             {aviso}
           </p>

@@ -232,7 +232,7 @@ def cenario_agora_nao(browser, largura):
         c.abrir(hash_recovery(token))
         confere(tela_nova_senha(c.page), f'{nome}: "Nova senha" nao apareceu')
         c.page.wait_for_timeout(600)
-        print('   hash depois do Supabase limpar:', repr(c.page.evaluate('location.hash'))[:20])
+        confere(c.page.evaluate('location.hash') in ('', '#'), f'{nome}: o hash nao foi limpo antes da recarga (a recarga nao testaria o marcador)')
         c.page.reload()
         confere(tela_nova_senha(c.page), f'{nome}: depois da recarga "Nova senha" nao voltou')
         st = dados_do_storage(c.page)
@@ -287,6 +287,14 @@ def cenario_vencido_com_sessao(browser, largura):
         c.page.evaluate("location.hash = '#/hoje'")
         c.page.wait_for_timeout(500)
         confere(not ver(c.page, MSG_VENCIDO, 500), f'{nome}: o aviso continuou depois de trocar de rota')
+        # Sair de verdade (o logout do Supabase de mentira responde 200): o login nao pode herdar o aviso.
+        c.page.get_by_role('button', name='Abrir menu').click()
+        c.page.get_by_role('button', name='Sair').click()
+        try:
+            c.page.get_by_role('button', name='Entrar', exact=True).wait_for(state='visible', timeout=4000)
+        except Exception:
+            reprovar(f'{nome}: depois de Sair nao apareceu o login')
+        confere(not ver(c.page, MSG_VENCIDO, 500), f'{nome}: o login mostrou o aviso de link vencido depois de Sair')
         c.fim(nome)
     finally:
         c.fechar()
