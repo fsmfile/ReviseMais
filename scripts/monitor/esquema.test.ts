@@ -164,6 +164,9 @@ describe('liberada pelo dono (revisão de negada)', () => {
   it('só a pergunta: resposta válida passa', () => {
     expect(validarItem(soResposta(), soPergunta)).toEqual([]);
   });
+  it('só a pergunta: listas de aprendizados vazias contam como ausentes', () => {
+    expect(validarItem(soResposta({ aprendizados_novos: [], aprendizados_existentes: [] }), soPergunta)).toEqual([]);
+  });
   it('só a pergunta com comentario, com fora_do_estudo ou com aprendizados_novos é recusada', () => {
     const recusa = /modo só a pergunta: mande apenas resposta_pergunta/;
     expect(validarItem(soResposta({ comentario: item().comentario }), soPergunta).join(' ')).toMatch(recusa);

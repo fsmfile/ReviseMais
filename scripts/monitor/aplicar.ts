@@ -6,15 +6,17 @@
 // o que estava pendente. Item inválido (sem fonte, letra inexistente...) é recusado e vai para monitor/rejeitados/.
 // Liberadas pelo dono (revisoes.ts): a questão liberada grava como sempre e fecha a revisão na mesma instrução; a pergunta
 // liberada (modo só a pergunta) grava só a resposta no comentário que já existe, sem mexer no caderno, e também fecha a revisão.
-// O --simular não lê nem grava nada no banco.
+// O que está liberado vem do BANCO, lido uma vez por execução, por cima do que o lote diz: um arquivo antigo (exportado antes da
+// liberação, ou deixado para trás por uma falha no meio) não nega de novo nem grava sem fechar a revisão.
+// O --simular não lê nem grava nada no banco (valida só pelo lote).
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { lit, sql } from './api.ts';
 import { cargaDoAviso, type QuestaoComentada } from './aviso.ts';
-import { chaveTexto, textoDaMarca, validarItem, type ItemSaida, type Pendente } from './esquema.ts';
-import { linhaDaMarca, sqlComMarca, type Marca } from './marcas.ts';
-import { sqlAtender, sqlResponderPergunta } from './revisoes.ts';
+import { chaveTexto, textoDaMarca, type ItemSaida, type Pendente } from './esquema.ts';
+import { linhaDaMarca, type Marca } from './marcas.ts';
+import { lerLiberadas, prepararItem, sqlAtender, sqlDaGravacao, sqlResponderPergunta } from './revisoes.ts';
 
 // web-push é CommonJS: o require evita o problema de importação padrão no vite-node.
 const webpush = createRequire(import.meta.url)('web-push') as typeof import('web-push');
@@ -54,6 +56,10 @@ let totalNaoComentadas = 0;
 let totalMarcas = 0;
 let totalPerguntas = 0;
 
+// O que o dono liberou, agora. Sem a 0012 no banco: nada liberado, com aviso; outro erro para tudo antes de gravar.
+const liberadasNoBanco = SIMULAR ? null : await lerLiberadas();
+if (liberadasNoBanco?.aviso) console.log(`AVISO revisões: ${liberadasNoBanco.aviso}`);
+
 for (const arquivo of arquivos) {
   const nome = basename(arquivo);
   const arqLote = join('monitor', 'lotes', nome);
@@ -71,9 +77,8 @@ for (const arquivo of arquivos) {
   const rejeitados: { item: unknown; erros: string[] }[] = [];
 
   for (const item of itens) {
-    const q = porId.get(String(item?.questao_id));
-    const erros = validarItem(item, q);
-    if (!erros.length && item.user_id !== lote.user_id) erros.push(`${item.questao_id}: user_id diferente do lote`);
+    // A questão do lote com a situação do banco por cima (liberada no banco vale mais que o lote), validada.
+    const { q, erros } = prepararItem(item, porId.get(String(item?.questao_id)), liberadasNoBanco, lote.user_id);
     if (erros.length || !q) {
       rejeitados.push({ item, erros });
       totalRecusado++;
@@ -107,11 +112,13 @@ for (const arquivo of arquivos) {
       continue;
     }
     // Questão que não é estudo: não comenta, não avisa, não mexe no caderno; só muda o estado e marca a pessoa.
+    // (Questão liberada nunca chega aqui: a validação recusa negar de novo.)
     if (fora?.alvo === 'questao' && marca) {
       const feita = await sql<{ id: string }>(
-        sqlComMarca(
+        sqlDaGravacao(
           `update public.questoes set status = 'nao_comentada', comentario_monitor = null, comentada_em = now(), atualizada_em = now()
            where id = ${lit(q.id)} and user_id = ${lit(lote.user_id)} and status = 'pendente' returning id`,
+          q,
           marca,
         ),
       );
@@ -130,8 +137,7 @@ for (const arquivo of arquivos) {
     const update = `update public.questoes set comentario_monitor = ${lit(comentario)}::jsonb, status = 'comentada', comentada_em = now(), atualizada_em = now()
        where id = ${lit(q.id)} and user_id = ${lit(lote.user_id)} and status = 'pendente' returning id`;
     // Questão liberada pelo dono: a mesma gravação (e a marca da pergunta, se houver) fecha a revisão na mesma instrução.
-    const instrucao = q.liberada === 'questao' ? sqlAtender(update, q.id, 'questao', marca ?? undefined) : marca ? sqlComMarca(update, marca) : update;
-    const feito = await sql<{ id: string }>(instrucao);
+    const feito = await sql<{ id: string }>(sqlDaGravacao(update, q, marca));
     if (!feito.length) {
       console.error(`${q.id}: já não está pendente. Pulando.`);
       continue;

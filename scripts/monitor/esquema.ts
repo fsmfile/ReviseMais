@@ -106,8 +106,10 @@ export function validarItem(item: unknown, pendente: Pendente | undefined): stri
   if (!pendente) return [`${id}: questão não está entre as pendentes exportadas (já comentada, apagada ou de outro lote)`];
 
   // Pergunta liberada pelo dono: a questão já está comentada; o item traz só a resposta à pergunta.
+  // Lista de aprendizados vazia conta como ausente (o agente aprendeu que "todas as listas existem, mesmo vazias").
   if (pendente.liberada === 'pergunta') {
-    if (['fora_do_estudo', 'comentario', 'aprendizados_novos', 'aprendizados_existentes'].some((k) => item[k] != null)) {
+    const comAlgo = (v: unknown) => v != null && !(Array.isArray(v) && v.length === 0);
+    if (item.fora_do_estudo != null || item.comentario != null || comAlgo(item.aprendizados_novos) || comAlgo(item.aprendizados_existentes)) {
       return [`${id}: modo só a pergunta: mande apenas resposta_pergunta`];
     }
     if (item.resposta_pergunta == null) erro('modo só a pergunta: falta resposta_pergunta');

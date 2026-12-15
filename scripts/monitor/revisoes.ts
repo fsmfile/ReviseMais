@@ -4,7 +4,8 @@
 //   - pergunta liberada: a questão continua "comentada" e vai ao agente com `liberada: 'pergunta'` (modo só a pergunta).
 // Quando o Monitor grava, a revisão ganha `atendida_em` na mesma instrução (sqlAtender): sem questão gravada, a revisão fica aberta.
 import { lit, sql } from './api.ts';
-import { insercaoDaMarca, type Marca } from './marcas.ts';
+import { validarItem, type Pendente } from './esquema.ts';
+import { insercaoDaMarca, sqlComMarca, type Marca } from './marcas.ts';
 
 export type AlvoRevisao = 'questao' | 'pergunta';
 
@@ -96,12 +97,51 @@ export const sqlResponderPergunta = (questao_id: string, user_id: string, respos
     where id = ${lit(questao_id)} and user_id = ${lit(user_id)} and status = 'comentada' and comentario_monitor ? 'pergunta_fora_do_estudo'
     returning id`;
 
+/**
+ * A instrução que grava a questão no `aplicar`: liberada pelo dono fecha a revisão junto (sqlAtender, com a marca no mesmo WITH);
+ * com marca, o sqlComMarca de sempre; senão, o próprio update.
+ */
+export const sqlDaGravacao = (update: string, q: Pick<Pendente, 'id' | 'liberada'>, marca: Marca | null): string =>
+  q.liberada === 'questao' ? sqlAtender(update, q.id, 'questao', marca ?? undefined) : marca ? sqlComMarca(update, marca) : update;
+
+/**
+ * A situação de agora no banco por cima da do lote: um arquivo antigo (exportado antes da liberação, ou deixado para trás por uma
+ * falha no meio do `aplicar`) não pode negar de novo nem gravar sem fechar a revisão. O banco só acrescenta: liberada no banco vale
+ * mais que o lote; sem nada no banco, fica o que o lote diz. `banco` nulo (a simulação, que não lê o banco): o lote como veio.
+ */
+export function situacaoDoBanco<T extends Pendente>(q: T, banco: Pick<Liberadas, 'questoes' | 'perguntas'> | null): T {
+  if (!banco) return q;
+  if (banco.questoes.has(q.id)) return { ...q, liberada: 'questao' };
+  if (banco.perguntas.some((p) => p.id === q.id)) return { ...q, liberada: 'pergunta' };
+  return q;
+}
+
+/** O começo de cada item no `aplicar`: a questão com a situação do banco, a validação e a conferência da pessoa do lote. */
+export function prepararItem<T extends Pendente>(
+  item: unknown,
+  doLote: T | undefined,
+  banco: Pick<Liberadas, 'questoes' | 'perguntas'> | null,
+  user_id: string,
+): { q: T | undefined; erros: string[] } {
+  const q = doLote && situacaoDoBanco(doLote, banco);
+  const erros = validarItem(item, q);
+  const i = item as { questao_id?: unknown; user_id?: unknown };
+  if (!erros.length && i.user_id !== user_id) erros.push(`${String(i.questao_id)}: user_id diferente do lote`);
+  return { q, erros };
+}
+
 const mensagem = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** O banco ainda não tem a 0012: a tabela pedidos_revisao (42P01) ou a função rev_liberar (42883) não existe. */
+/** A tabela pedidos_revisao não existe (42P01): a 0012 não rodou. */
+const semPedidosRevisao = (e: unknown): boolean => {
+  const m = mensagem(e);
+  return m.includes('42P01') && m.includes('pedidos_revisao');
+};
+
+/** O banco ainda não tem a 0012: a tabela pedidos_revisao (42P01) ou a função rev_liberar (42883) não existe. Para o `desmarcar`. */
 export function faltaA0012(e: unknown): boolean {
   const m = mensagem(e);
-  return (m.includes('42P01') && m.includes('pedidos_revisao')) || (m.includes('42883') && m.includes('rev_liberar'));
+  return semPedidosRevisao(e) || (m.includes('42883') && m.includes('rev_liberar'));
 }
 
 type Consultar = (consulta: string) => Promise<unknown[]>;
@@ -116,7 +156,8 @@ export async function lerLiberadas(consultar: Consultar = sql): Promise<Liberada
     const perguntas = (await consultar(SQL_PERGUNTAS_LIBERADAS)) as PerguntaLiberada[];
     return { questoes: new Set(questoes.map((r) => String(r.id))), perguntas, aviso: null };
   } catch (e) {
-    if (!faltaA0012(e)) throw e;
+    // Só a tabela que falta (42P01) vira "nada liberado"; qualquer outro erro, inclusive outro código da 0012, lança.
+    if (!semPedidosRevisao(e)) throw e;
     return { questoes: new Set(), perguntas: [], aviso: `falta a migração 0012 no banco; seguindo sem as liberadas (${mensagem(e).slice(0, 160)})` };
   }
 }

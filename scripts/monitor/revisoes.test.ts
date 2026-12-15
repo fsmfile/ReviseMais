@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { Pendente } from './esquema';
 import { registrarTentativas, separarPorTentativa, type Tentativas } from './fila';
 import {
   COLUNAS_DO_LOTE,
@@ -6,10 +8,13 @@ import {
   faltaA0012,
   fraseDaLiberacao,
   lerLiberadas,
+  prepararItem,
+  situacaoDoBanco,
   SQL_LIBERADAS_QUESTAO,
   SQL_PERGUNTAS_LIBERADAS,
   SQL_REVISOES_PEDIDAS,
   sqlAtender,
+  sqlDaGravacao,
   sqlResponderPergunta,
   type PerguntaLiberada,
   type QuestaoDoLote,
@@ -135,6 +140,97 @@ describe('lerLiberadas', () => {
         throw new Error('Supabase 500: {"message":"upstream timeout"}');
       }),
     ).rejects.toThrow(/Supabase 500/);
+  });
+  it('só o 42P01 vira vazio: um 42883 (função da 0012 que falta) também lança', async () => {
+    await expect(
+      lerLiberadas(async () => {
+        throw new Error('Supabase 400: {"message":"Failed to run sql query: ERROR: 42883: function public.rev_liberar(unknown, unknown, unknown) does not exist"}');
+      }),
+    ).rejects.toThrow(/42883/);
+  });
+});
+
+describe('aplicar: a situação no banco vale mais que a do lote (arquivo antigo aplicado de novo)', () => {
+  const U = 'aaaaaaaa-0000-4000-8000-000000000001';
+  // Como o exportar de antes gravava: sem `liberada`.
+  const doLote: Pendente = {
+    id: 'q1',
+    materia: 'Penal',
+    formato: 'multipla',
+    pergunta: '',
+    alternativas: [
+      { letra: 'A', texto: 'x' },
+      { letra: 'B', texto: 'y' },
+    ],
+  };
+  const comentario = {
+    versao: 1,
+    resposta_oficial: { letra: 'B', confere: true },
+    alternativas: [
+      { letra: 'A', correta: false, explicacao: 'Errada porque...' },
+      { letra: 'B', correta: true, explicacao: 'Certa porque...' },
+    ],
+    sobre_o_que_voce_escreveu: { acertou: [], ajustar: [], faltou: [] },
+    complemento: [],
+    parecidas: [],
+    fontes: [{ referencia: 'CP, art. 15' }],
+  };
+  const itemNormal = { questao_id: 'q1', user_id: U, comentario };
+  const itemNegando = { questao_id: 'q1', user_id: U, fora_do_estudo: { alvo: 'questao', tipo: 'fora_do_estudo', motivo: 'viagem' } };
+  const banco = { questoes: new Set(['q1']), perguntas: [] };
+  const updateQ1 = `update public.questoes set comentario_monitor = '{}'::jsonb, status = 'comentada', comentada_em = now(), atualizada_em = now()
+       where id = 'q1' and user_id = '${U}' and status = 'pendente' returning id`;
+
+  it('lote antigo sem liberada: questão liberada no banco não é negada de novo (recusada)', () => {
+    const r = prepararItem(itemNegando, doLote, banco, U);
+    expect(r.q?.liberada).toBe('questao');
+    expect(r.erros.join(' ')).toMatch(/questão liberada pelo dono: não aceita fora_do_estudo/);
+    // Controle: só com o lote (a simulação, que não lê o banco), o mesmo item passaria.
+    expect(prepararItem(itemNegando, doLote, null, U).erros).toEqual([]);
+  });
+  it('lote antigo com comentário normal numa questão liberada fecha a revisão (usa sqlAtender)', () => {
+    const r = prepararItem(itemNormal, doLote, banco, U);
+    expect(r.erros).toEqual([]);
+    const s = sqlDaGravacao(updateQ1, r.q!, null);
+    expect(s).toMatch(/^with u as \(update public\.questoes .* returning id\),\s*r as \(update public\.pedidos_revisao set atendida_em = now\(\)/s);
+    expect(s).toMatch(/alvo = 'questao' and situacao = 'liberada'/);
+    // Sem liberada (nem no lote nem no banco), a gravação é o update de sempre.
+    expect(sqlDaGravacao(updateQ1, prepararItem(itemNormal, doLote, null, U).q!, null)).toBe(updateQ1);
+  });
+  it('questão liberada com a pergunta negada: a marca vai no mesmo WITH do sqlAtender', () => {
+    const fora = { alvo: 'pergunta' as const, tipo: 'sobre_o_monitor' as const, motivo: 'perguntou o nome' };
+    const m = { user_id: U, questao_id: 'q1', texto: 'qual seu nome?', fora };
+    const s = sqlDaGravacao(updateQ1, situacaoDoBanco(doLote, banco), m);
+    expect(s).toMatch(/^with u as \(update public\.questoes .* returning id\),\s*m as \(insert into public\.marcas_monitor .* from u\),\s*r as \(update public\.pedidos_revisao /s);
+    // Sem liberada: o sqlComMarca de sempre (insert no nível de cima, sem fechar revisão).
+    const sem = sqlDaGravacao(updateQ1, doLote, m);
+    expect(sem).toMatch(/returning id\)\s*insert into public\.marcas_monitor/);
+    expect(sem).not.toContain('pedidos_revisao');
+  });
+  it('pergunta liberada no banco: o item vira modo só a pergunta, e o comentário inteiro de um lote antigo é recusado', () => {
+    const comPergunta: Pendente = { ...doLote, pergunta: 'qual seu nome?' };
+    const bancoPergunta = { questoes: new Set<string>(), perguntas: [pergunta('q1')] };
+    const r = prepararItem({ ...itemNormal, fora_do_estudo: { alvo: 'pergunta', tipo: 'sobre_o_monitor', motivo: 'nome' } }, comPergunta, bancoPergunta, U);
+    expect(r.q?.liberada).toBe('pergunta');
+    expect(r.erros.join(' ')).toMatch(/modo só a pergunta: mande apenas resposta_pergunta/);
+  });
+  it('o banco só acrescenta: o liberada do lote fica quando o banco não diz nada, e sem banco nada muda', () => {
+    const vazio = { questoes: new Set<string>(), perguntas: [] };
+    expect(situacaoDoBanco({ ...doLote, liberada: 'pergunta' }, vazio).liberada).toBe('pergunta');
+    expect(situacaoDoBanco(doLote, vazio).liberada).toBeUndefined();
+    expect(situacaoDoBanco(doLote, null)).toBe(doLote);
+  });
+  it('item de outra pessoa continua recusado', () => {
+    expect(prepararItem({ ...itemNormal, user_id: 'outra' }, doLote, banco, U).erros.join(' ')).toMatch(/user_id diferente do lote/);
+  });
+  it('fiação do aplicar: lê as liberadas fora da simulação, prepara cada item com elas e só grava pela sqlDaGravacao', () => {
+    const fonte = readFileSync(new URL('./aplicar.ts', import.meta.url), 'utf8');
+    expect(fonte).toMatch(/SIMULAR \? null : await lerLiberadas\(\)/);
+    expect(fonte).toMatch(/prepararItem\([^\n]*liberadasNoBanco/);
+    // Ninguém valida nem grava por fora da situação do banco.
+    expect(fonte).not.toMatch(/validarItem\(/);
+    expect(fonte).not.toMatch(/sqlComMarca\(/);
+    expect(fonte.match(/sqlDaGravacao\(/g)?.length).toBe(2);
   });
 });
 
