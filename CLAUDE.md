@@ -233,9 +233,13 @@ Desenho completo em `docs/superpowers/specs/2026-12-14-concurso-encerrado-design
 ## Minhas questões e o Monitor
 
 Cadastro de questões de simulado com o que a pessoa estudou; o **Monitor** (agentes de IA, rodados pelo dono no PC, em lote) comenta
-e alimenta o "Meu caderno". **O app não chama IA.** Tudo em `docs/MONITOR.md`: tabelas (`0006_questoes.sql`), telas
+e alimenta o "Meu caderno". **O app não chama IA.** Tudo em `docs/MONITOR.md`: tabelas (`0006_questoes.sql`, `0010_marcas_monitor.sql`
+e `0012_protocolo_revisao.sql`: protocolo `EM-`, permissões por coluna, trava de edição e `pedidos_revisao` da revisão de negadas;
+**arquivo compartilhado** com `AdvogandoGame/tests/sql/estudemais/0012_protocolo_revisao.sql`, mude nos dois; roda depois da 009 e da 010
+do Tô Advogando e entra no banco na publicação da parte 3a da administração), telas
 (`src/pages/Questoes.tsx`, `Questao.tsx`, `QuestaoForm.tsx`), lógica (`src/lib/questoes.ts`, `questoesStore.ts`), scripts do dono
-(`scripts/monitor/`, `npm run monitor:exportar` e `monitor:aplicar`), agente e comando `/monitor` (`.claude/`). O nome do personagem
+(`scripts/monitor/`, `npm run monitor:exportar`, `monitor:aplicar` e `monitor:desmarcar`, que lista as revisões pedidas e libera a questão
+ou a pergunta negada), agente e comando `/monitor` (`.claude/`). O nome do personagem
 fica na constante `PERSONAGEM` de `src/lib/questoes.ts`. A pasta `monitor/` (dados pessoais) nunca vai para o git.
 `npm run navegar -- --sessao=<arquivo> --hash=#/questoes` navega logado de verdade com uma sessão de conta de teste.
 

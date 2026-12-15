@@ -5,15 +5,22 @@ import { expressaoDoMonitor, NOME_DO_PAPEL } from '../../src/lib/mascote/express
 export interface QuestaoComentada {
   id: string;
   materia: string;
+  /** Pergunta liberada pelo dono: o Monitor respondeu só a pergunta (a questão já estava comentada). */
+  soPergunta?: boolean;
 }
 
 export function cargaDoAviso(lista: QuestaoComentada[], appUrl: string) {
   const uma = lista.length === 1;
+  const texto = !uma
+    ? `Comentei ${lista.length} questões suas.`
+    : lista[0].soPergunta
+      ? `Respondi sua pergunta de ${lista[0].materia}.`
+      : `Comentei sua questão de ${lista[0].materia}.`;
   return {
     titulo: NOME_DO_PAPEL.monitor,
     papel: 'monitor' as const,
     expressao: expressaoDoMonitor(uma ? 'comentou' : 'comentouVarias'),
-    texto: uma ? `Comentei sua questão de ${lista[0].materia}.` : `Comentei ${lista.length} questões suas.`,
+    texto,
     url: `${appUrl}#/${uma ? `questao/${lista[0].id}` : 'questoes'}`,
     tag: 'monitor',
   };

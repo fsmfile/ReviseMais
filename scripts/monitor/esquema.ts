@@ -31,9 +31,18 @@
 //         "tipo": "sobre_o_monitor" | "fora_do_estudo" | "tentativa_de_manipular",
 //         "motivo": "uma frase para o dono conferir (a pessoa não vê)"
 //       }
+//     },
+//     {                                         // modo SÓ A PERGUNTA (questão do lote com "liberada": "pergunta"): só estes três campos
+//       "questao_id": "uuid",
+//       "user_id": "uuid",
+//       "resposta_pergunta": { ... }            // as mesmas regras da resposta_pergunta acima
 //     }
 //   ]
 // }
+//
+// Liberadas pelo dono (revisão de negada, migração 0012; revisoes.ts): a questão do lote leva "liberada".
+//   "questao": a questão já foi conferida por uma pessoa; não aceita fora_do_estudo alvo "questao" (a pergunta ainda pode ser negada).
+//   "pergunta": a questão já está comentada e só a pergunta foi liberada; "comentario_existente" é o comentário gravado (contexto).
 
 export interface Pendente {
   id: string;
@@ -43,6 +52,10 @@ export interface Pendente {
   materia: string;
   formato: 'multipla' | 'certo_errado';
   alternativas: { letra: string; texto: string }[];
+  /** O dono liberou depois de negada: a questão (`questao`) ou só a pergunta (`pergunta`). Ausente ou null: como sempre. */
+  liberada?: 'questao' | 'pergunta' | null;
+  /** Só no modo só a pergunta: o comentário que já está gravado na questão, como contexto para o agente. */
+  comentario_existente?: Record<string, unknown>;
 }
 
 export type AlvoFora = 'questao' | 'pergunta';
@@ -62,10 +75,26 @@ export interface ItemSaida {
   fora_do_estudo?: ForaDoEstudo;
   aprendizados_existentes?: string[];
   aprendizados_novos?: { texto: string; fonte: string; assunto_id?: string }[];
+  /** Só no modo só a pergunta (questão com `liberada: 'pergunta'`): a resposta, no lugar do comentário inteiro. */
+  resposta_pergunta?: Record<string, unknown>;
 }
 
 const ehTexto = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 const ehObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** As regras da resposta à pergunta da pessoa, no comentário inteiro ou no modo só a pergunta. */
+function errosDaResposta(rp: unknown, erro: (m: string) => void): void {
+  if (!ehObjeto(rp)) {
+    erro('resposta_pergunta mal formada');
+    return;
+  }
+  if (typeof rp.relacionada !== 'boolean') erro('resposta_pergunta.relacionada deve ser true ou false');
+  if (!ehTexto(rp.resposta)) erro('resposta_pergunta.resposta é obrigatória e precisa ser útil, mesmo quando a pergunta é de outro assunto');
+  if (rp.relacionada === false && !ehTexto(rp.por_que)) erro('pergunta fora do assunto da questão: explique em resposta_pergunta.por_que o que a questão de fato cobrava');
+  const fp = Array.isArray(rp.fontes) ? rp.fontes : [];
+  if (!fp.some((f) => ehObjeto(f) && ehTexto(f.referencia))) erro('resposta_pergunta sem fonte (resposta_pergunta.fontes precisa de ao menos uma referencia)');
+  for (const f of fp) if (ehObjeto(f) && f.url != null && !(typeof f.url === 'string' && /^https?:\/\//.test(f.url))) erro('fonte da resposta com url inválida');
+}
 
 /** Mensagens de erro do item. Lista vazia = pode gravar. `pendente` é a questão exportada (confere letras). */
 export function validarItem(item: unknown, pendente: Pendente | undefined): string[] {
@@ -76,6 +105,16 @@ export function validarItem(item: unknown, pendente: Pendente | undefined): stri
   const erro = (m: string) => e.push(`${id}: ${m}`);
   if (!pendente) return [`${id}: questão não está entre as pendentes exportadas (já comentada, apagada ou de outro lote)`];
 
+  // Pergunta liberada pelo dono: a questão já está comentada; o item traz só a resposta à pergunta.
+  if (pendente.liberada === 'pergunta') {
+    if (['fora_do_estudo', 'comentario', 'aprendizados_novos', 'aprendizados_existentes'].some((k) => item[k] != null)) {
+      return [`${id}: modo só a pergunta: mande apenas resposta_pergunta`];
+    }
+    if (item.resposta_pergunta == null) erro('modo só a pergunta: falta resposta_pergunta');
+    else errosDaResposta(item.resposta_pergunta, erro);
+    return e;
+  }
+
   // Passo 0 do agente: questão ou pergunta que não é estudo.
   const fora = item.fora_do_estudo;
   if (fora != null) {
@@ -84,6 +123,7 @@ export function validarItem(item: unknown, pendente: Pendente | undefined): stri
     if (!TIPOS_FORA.includes(fora.tipo as TipoFora)) erro(`fora_do_estudo.tipo deve ser ${TIPOS_FORA.join(', ')}`);
     if (!ehTexto(fora.motivo)) erro('fora_do_estudo.motivo é obrigatório (uma frase para o dono conferir)');
     if (fora.alvo === 'questao') {
+      if (pendente.liberada === 'questao') erro('questão liberada pelo dono: não aceita fora_do_estudo');
       if (item.comentario != null) erro('fora_do_estudo.alvo "questao" não leva comentario: ou é estudo, ou não é');
       return e;
     }
@@ -125,17 +165,7 @@ export function validarItem(item: unknown, pendente: Pendente | undefined): stri
   } else if (ehTexto(pendente.pergunta)) {
     if (!ehObjeto(rp)) erro('a pessoa fez uma pergunta e falta comentario.resposta_pergunta');
   }
-  if (rp != null && !perguntaFora) {
-    if (!ehObjeto(rp)) erro('resposta_pergunta mal formada');
-    else {
-      if (typeof rp.relacionada !== 'boolean') erro('resposta_pergunta.relacionada deve ser true ou false');
-      if (!ehTexto(rp.resposta)) erro('resposta_pergunta.resposta é obrigatória e precisa ser útil, mesmo quando a pergunta é de outro assunto');
-      if (rp.relacionada === false && !ehTexto(rp.por_que)) erro('pergunta fora do assunto da questão: explique em resposta_pergunta.por_que o que a questão de fato cobrava');
-      const fp = Array.isArray(rp.fontes) ? rp.fontes : [];
-      if (!fp.some((f) => ehObjeto(f) && ehTexto(f.referencia))) erro('resposta_pergunta sem fonte (resposta_pergunta.fontes precisa de ao menos uma referencia)');
-      for (const f of fp) if (ehObjeto(f) && f.url != null && !(typeof f.url === 'string' && /^https?:\/\//.test(f.url))) erro('fonte da resposta com url inválida');
-    }
-  }
+  if (rp != null && !perguntaFora) errosDaResposta(rp, erro);
 
   const eu = c.sobre_o_que_voce_escreveu;
   if (!ehObjeto(eu) || !['acertou', 'ajustar', 'faltou'].every((k) => Array.isArray(eu[k]))) erro('sobre_o_que_voce_escreveu precisa de acertou, ajustar e faltou (listas)');

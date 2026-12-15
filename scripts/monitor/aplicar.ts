@@ -4,13 +4,17 @@
 //      acrescente --simular para só validar (não grava nem avisa) e --sem-aviso para gravar sem notificar.
 // Cada arquivo de comentários precisa do arquivo de mesmo nome em monitor/lotes/ (o que foi exportado), que diz
 // o que estava pendente. Item inválido (sem fonte, letra inexistente...) é recusado e vai para monitor/rejeitados/.
+// Liberadas pelo dono (revisoes.ts): a questão liberada grava como sempre e fecha a revisão na mesma instrução; a pergunta
+// liberada (modo só a pergunta) grava só a resposta no comentário que já existe, sem mexer no caderno, e também fecha a revisão.
+// O --simular não lê nem grava nada no banco.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { lit, sql } from './api.ts';
-import { cargaDoAviso } from './aviso.ts';
+import { cargaDoAviso, type QuestaoComentada } from './aviso.ts';
 import { chaveTexto, textoDaMarca, validarItem, type ItemSaida, type Pendente } from './esquema.ts';
 import { linhaDaMarca, sqlComMarca, type Marca } from './marcas.ts';
+import { sqlAtender, sqlResponderPergunta } from './revisoes.ts';
 
 // web-push é CommonJS: o require evita o problema de importação padrão no vite-node.
 const webpush = createRequire(import.meta.url)('web-push') as typeof import('web-push');
@@ -41,13 +45,14 @@ interface Existente {
 }
 
 /** user_id -> o que foi comentado, para um único aviso por pessoa. */
-const comentadas = new Map<string, { id: string; materia: string }[]>();
+const comentadas = new Map<string, QuestaoComentada[]>();
 let totalOk = 0;
 let totalRecusado = 0;
 let totalNovos = 0;
 let totalLigados = 0;
 let totalNaoComentadas = 0;
 let totalMarcas = 0;
+let totalPerguntas = 0;
 
 for (const arquivo of arquivos) {
   const nome = basename(arquivo);
@@ -60,7 +65,8 @@ for (const arquivo of arquivos) {
   const saida = JSON.parse(readFileSync(arquivo, 'utf8')) as { itens?: ItemSaida[] };
   const itens = Array.isArray(saida.itens) ? saida.itens : [];
   const porId = new Map(lote.questoes.map((q) => [q.id, q]));
-  const existentes = await sql<Existente>(`select id, texto from public.aprendizados where user_id = ${lit(lote.user_id)}`);
+  // O caderno só serve para gravar; a simulação não lê o banco.
+  const existentes = SIMULAR ? [] : await sql<Existente>(`select id, texto from public.aprendizados where user_id = ${lit(lote.user_id)}`);
   const chaves = new Map(existentes.map((a) => [chaveTexto(a.texto), a.id]));
   const rejeitados: { item: unknown; erros: string[] }[] = [];
 
@@ -72,6 +78,20 @@ for (const arquivo of arquivos) {
       rejeitados.push({ item, erros });
       totalRecusado++;
       console.error(`recusado: ${erros.join('; ')}`);
+      continue;
+    }
+    // Pergunta liberada pelo dono (modo só a pergunta): a resposta entra no comentário que já existe e a revisão fecha junto.
+    // Não mexe no caderno; avisa a pessoa como uma questão comentada.
+    if (q.liberada === 'pergunta') {
+      if (!SIMULAR) {
+        const feita = await sql<{ id: string }>(sqlAtender(sqlResponderPergunta(q.id, lote.user_id, item.resposta_pergunta), q.id, 'pergunta'));
+        if (!feita.length) {
+          console.error(`${q.id}: já não está esperando. Pulando.`);
+          continue;
+        }
+        comentadas.set(lote.user_id, [...(comentadas.get(lote.user_id) ?? []), { id: q.id, materia: q.materia, soPergunta: true }]);
+      }
+      totalPerguntas++;
       continue;
     }
     const fora = item.fora_do_estudo;
@@ -109,7 +129,9 @@ for (const arquivo of arquivos) {
     // Só grava se ainda estiver pendente (a pessoa pode ter apagado ou outro lote já ter comentado).
     const update = `update public.questoes set comentario_monitor = ${lit(comentario)}::jsonb, status = 'comentada', comentada_em = now(), atualizada_em = now()
        where id = ${lit(q.id)} and user_id = ${lit(lote.user_id)} and status = 'pendente' returning id`;
-    const feito = await sql<{ id: string }>(marca ? sqlComMarca(update, marca) : update);
+    // Questão liberada pelo dono: a mesma gravação (e a marca da pergunta, se houver) fecha a revisão na mesma instrução.
+    const instrucao = q.liberada === 'questao' ? sqlAtender(update, q.id, 'questao', marca ?? undefined) : marca ? sqlComMarca(update, marca) : update;
+    const feito = await sql<{ id: string }>(instrucao);
     if (!feito.length) {
       console.error(`${q.id}: já não está pendente. Pulando.`);
       continue;
@@ -185,5 +207,5 @@ if (!SIMULAR && !SEM_AVISO && comentadas.size) {
 }
 
 console.log(
-  `${SIMULAR ? '[simulação] ' : ''}${totalOk} comentário(s) ${SIMULAR ? 'válido(s)' : 'gravado(s)'}, ${totalNaoComentadas} não comentada(s) (não é estudo), ${totalMarcas} marca(s) de fora do estudo, ${totalRecusado} recusado(s), ${totalNovos} aprendizado(s) novo(s), ${totalLigados} ligado(s) a aprendizados existentes, ${avisos} aviso(s) enviado(s), ${inscricoesApagadas} inscrição(ões) vencida(s) apagada(s).`,
+  `${SIMULAR ? '[simulação] ' : ''}${totalOk} comentário(s) ${SIMULAR ? 'válido(s)' : 'gravado(s)'}, ${totalPerguntas} pergunta(s) liberada(s) ${SIMULAR ? 'válida(s)' : 'respondida(s)'}, ${totalNaoComentadas} não comentada(s) (não é estudo), ${totalMarcas} marca(s) de fora do estudo, ${totalRecusado} recusado(s), ${totalNovos} aprendizado(s) novo(s), ${totalLigados} ligado(s) a aprendizados existentes, ${avisos} aviso(s) enviado(s), ${inscricoesApagadas} inscrição(ões) vencida(s) apagada(s).`,
 );

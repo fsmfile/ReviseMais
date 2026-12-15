@@ -131,3 +131,57 @@ describe('fora do estudo', () => {
     expect(textoDaMarca('questao', { ...pendente, enunciado: 'x'.repeat(600) }).length).toBe(500);
   });
 });
+
+describe('liberada pelo dono (revisão de negada)', () => {
+  const fora = (alvo: string) => ({ alvo, tipo: 'fora_do_estudo', motivo: 'viagem a Búzios' });
+  const liberadaQuestao: Pendente = { ...pendente, pergunta: 'qual seu nome?', liberada: 'questao' };
+  const soPergunta: Pendente = { ...pendente, pergunta: 'isso é injúria ou calúnia?', liberada: 'pergunta', comentario_existente: item().comentario };
+  const resposta = () => ({
+    relacionada: false,
+    por_que: 'A questão cobrava desistência voluntária, não crimes contra a honra.',
+    resposta: 'Calúnia (art. 138) imputa falsamente fato definido como crime; injúria (art. 140) ofende a dignidade ou o decoro.',
+    fontes: [{ referencia: 'CP, arts. 138 a 140' }],
+  });
+  const comResposta = () => {
+    const i = item() as ReturnType<typeof item> & { comentario: Record<string, unknown> };
+    i.comentario.resposta_pergunta = resposta();
+    return i;
+  };
+  const soResposta = (extra: Record<string, unknown> = {}) => ({ questao_id: 'q1', user_id: 'u1', resposta_pergunta: resposta(), ...extra });
+
+  it('questão liberada com fora_do_estudo alvo questao é recusada', () => {
+    expect(validarItem({ questao_id: 'q1', user_id: 'u1', fora_do_estudo: fora('questao') }, liberadaQuestao).join(' ')).toMatch(
+      /questão liberada pelo dono: não aceita fora_do_estudo/,
+    );
+  });
+  it('questão liberada com comentário normal passa', () => {
+    expect(validarItem(comResposta(), liberadaQuestao)).toEqual([]);
+    expect(validarItem(item(), { ...pendente, liberada: 'questao' })).toEqual([]);
+  });
+  it('questão liberada com pergunta negada (alvo pergunta) passa', () => {
+    expect(validarItem({ ...item(), fora_do_estudo: fora('pergunta') }, liberadaQuestao)).toEqual([]);
+  });
+  it('só a pergunta: resposta válida passa', () => {
+    expect(validarItem(soResposta(), soPergunta)).toEqual([]);
+  });
+  it('só a pergunta com comentario, com fora_do_estudo ou com aprendizados_novos é recusada', () => {
+    const recusa = /modo só a pergunta: mande apenas resposta_pergunta/;
+    expect(validarItem(soResposta({ comentario: item().comentario }), soPergunta).join(' ')).toMatch(recusa);
+    expect(validarItem(soResposta({ fora_do_estudo: fora('pergunta') }), soPergunta).join(' ')).toMatch(recusa);
+    expect(validarItem(soResposta({ aprendizados_novos: item().aprendizados_novos }), soPergunta).join(' ')).toMatch(recusa);
+    expect(validarItem(soResposta({ aprendizados_existentes: ['a1'] }), soPergunta).join(' ')).toMatch(recusa);
+    // O comentário inteiro (o modo de sempre) no lugar da resposta também é recusado.
+    expect(validarItem(comResposta(), soPergunta).join(' ')).toMatch(recusa);
+  });
+  it('só a pergunta sem fonte na resposta é recusada', () => {
+    expect(validarItem(soResposta({ resposta_pergunta: { ...resposta(), fontes: [] } }), soPergunta).join(' ')).toMatch(/sem fonte/);
+    expect(validarItem(soResposta({ resposta_pergunta: { ...resposta(), por_que: '' } }), soPergunta).join(' ')).toMatch(/por_que/);
+    expect(validarItem({ questao_id: 'q1', user_id: 'u1' }, soPergunta).join(' ')).toMatch(/falta resposta_pergunta/);
+  });
+  it('item sem liberada valida igual a hoje', () => {
+    const semLiberada: Pendente = { ...pendente, liberada: null };
+    expect(validarItem(item(), semLiberada)).toEqual([]);
+    expect(validarItem({ questao_id: 'q1', user_id: 'u1', fora_do_estudo: fora('questao') }, semLiberada)).toEqual([]);
+    expect(validarItem(soResposta(), { ...semLiberada, pergunta: 'isso é injúria?' }).join(' ')).toMatch(/falta comentario/);
+  });
+});

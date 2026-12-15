@@ -7,6 +7,10 @@
 //                       hoje 1 hora) espera, e depois de monitor.tentativas_max (hoje 3) sai da fila automática (fica para o dono)
 // As regras monitor.* vêm do banco (tela Regras da administração) a cada rodada; o último valor lido fica em monitor/regras.json
 // e, sem banco nem arquivo, vale o padrão do código. --por-lote e --ociosos na linha de comando vencem a regra.
+// Liberadas pelo dono (revisão de negada, migração 0012; revisoes.ts): a questão liberada vai com `liberada: 'questao'` (o agente
+// não decide de novo se é estudo) e a pergunta liberada de uma questão já comentada vai como item `liberada: 'pergunta'`, com o
+// comentário gravado em `comentario_existente` (modo só a pergunta). As duas passam pela mesma espera, tentativas e lotes.
+// Sem a 0012 no banco: linha `AVISO revisões: …` e a rodada segue como antes.
 // Só LEITURA no banco. Grava em monitor/ (pasta no .gitignore: são dados pessoais, nunca vão para o git).
 //   monitor/pendentes/AAAA-MM-DD-HHmm.json        tudo, para conferência
 //   monitor/lotes/AAAA-MM-DD-HHmm-lote-N.json     o que cada agente recebe (uma pessoa por lote; pessoa grande divide)
@@ -15,6 +19,7 @@ import { join } from 'node:path';
 import { sql } from './api.ts';
 import { carimbo, opcoesDaRodada, pessoasOciosas, registrarTentativas, separarPorTentativa, type Tentativas } from './fila.ts';
 import { ARQ_REGRAS, lerRegrasDoMonitor } from './regras.ts';
+import { COLUNAS_DO_LOTE, esperandoOMonitor, lerLiberadas, type QuestaoDoLote } from './revisoes.ts';
 
 // As regras vêm do banco a cada rodada; se ele falhar, o último valor lido ou o padrão do código (nunca lança).
 const { regras, origem, problemas } = await lerRegrasDoMonitor();
@@ -25,23 +30,6 @@ const ARQ_TENTATIVAS = join('monitor', 'automatico.json');
 const agora = new Date();
 const dia = carimbo(agora);
 
-interface Q {
-  id: string;
-  user_id: string;
-  materia: string;
-  assunto_id: string | null;
-  banca: string | null;
-  prova: string | null;
-  formato: string;
-  enunciado: string;
-  alternativas: unknown;
-  marcada: string | null;
-  gabarito: string;
-  comentario: string;
-  pergunta: string;
-  criada_em: string;
-  atualizada_em: string;
-}
 interface A {
   id: string;
   user_id: string;
@@ -56,11 +44,16 @@ interface Outra {
   enunciado: string;
 }
 
-const todasPendentes = await sql<Q>(
-  `select id, user_id, materia, assunto_id, banca, prova, formato, enunciado, alternativas, marcada, gabarito, comentario, pergunta, criada_em, atualizada_em
+const todasPendentes = await sql<QuestaoDoLote>(
+  `select ${COLUNAS_DO_LOTE.join(', ')}, atualizada_em
    from public.questoes where status = 'pendente' order by user_id, criada_em`,
 );
-let pendentes = todasPendentes;
+// O que o dono liberou. Sem a 0012 no banco: nada liberado, com aviso. Outro erro derruba a rodada (nada é negado por engano).
+const liberadas = await lerLiberadas();
+if (liberadas.aviso) console.log(`AVISO revisões: ${liberadas.aviso}`);
+// Tudo o que espera o Monitor: as pendentes e as perguntas liberadas. Daqui para baixo, a fila só olha esta lista.
+const esperando = esperandoOMonitor(todasPendentes, liberadas);
+let pendentes = esperando;
 if (OCIOSOS) {
   const ociosas = pessoasOciosas(pendentes, agora, OCIOSOS);
   const ainda = new Set(pendentes.filter((q) => !ociosas.has(q.user_id)).map((q) => q.user_id));
@@ -82,9 +75,9 @@ if (AUTOMATICO) {
 if (!pendentes.length) {
   if (AUTOMATICO) {
     mkdirSync('monitor', { recursive: true });
-    writeFileSync(ARQ_TENTATIVAS, JSON.stringify(registrarTentativas(tentativas, [], todasPendentes.map((q) => q.id), agora), null, 2));
+    writeFileSync(ARQ_TENTATIVAS, JSON.stringify(registrarTentativas(tentativas, [], esperando.map((q) => q.id), agora), null, 2));
   }
-  console.log(todasPendentes.length ? 'Nenhuma questão pronta para o Monitor agora.' : 'Nenhuma questão pendente. Nada a fazer.');
+  console.log(esperando.length ? 'Nenhuma questão pronta para o Monitor agora.' : 'Nenhuma questão pendente. Nada a fazer.');
   // Sem process.exit(): logo depois de um fetch ele derruba o Node 24 no Windows
   // ("Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)"). O script termina sozinho.
 } else {
@@ -130,9 +123,12 @@ async function exportarLotes() {
     }
   }
   if (AUTOMATICO) {
-    writeFileSync(ARQ_TENTATIVAS, JSON.stringify(registrarTentativas(tentativas, pendentes.map((q) => q.id), todasPendentes.map((q) => q.id), agora), null, 2));
+    writeFileSync(ARQ_TENTATIVAS, JSON.stringify(registrarTentativas(tentativas, pendentes.map((q) => q.id), esperando.map((q) => q.id), agora), null, 2));
   }
-  console.log(`${pendentes.length} questão(ões) pendente(s) de ${usuarios.length} pessoa(s), em ${criados.length} lote(s). Comente só estes:`);
+  const liberadasNoLote = pendentes.filter((q) => q.liberada).length;
+  console.log(
+    `${pendentes.length} questão(ões) para o Monitor (${liberadasNoLote} liberada(s) pelo dono) de ${usuarios.length} pessoa(s), em ${criados.length} lote(s). Comente só estes:`,
+  );
   for (const l of criados) console.log(`  monitor/lotes/${l}.json`);
   console.log('Saída dos agentes: monitor/comentarios/<mesmo nome>.json');
 }
