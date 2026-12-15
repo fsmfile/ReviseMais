@@ -56,6 +56,14 @@ export function ultimaRevisao(questaoId: string, alvo: AlvoRevisao, revisoes: Pe
   return ultima;
 }
 
+/**
+ * A última revisão da pergunta desta questão é liberada: a pergunta voltou para o Monitor (ainda negada até ele responder), então a
+ * tela não diz mais que o Monitor não respondeu (o selo já diz que ela aguarda o Monitor).
+ */
+export function perguntaLiberada(questaoId: string, revisoes: PedidoRevisao[]): boolean {
+  return ultimaRevisao(questaoId, 'pergunta', revisoes)?.situacao === 'liberada';
+}
+
 const SEM_BOTAO = { pedir: null, textoDoBotao: null } as const;
 const botao = (alvo: AlvoRevisao) => ({ pedir: alvo, textoDoBotao: alvo === 'questao' ? 'Pedir revisão' : 'Pedir revisão da pergunta' });
 

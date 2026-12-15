@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mensagemDoPedido, questaoNegada, situacaoDaQuestao, type AlvoRevisao, type PedidoRevisao } from './pedidosRevisao';
+import { mensagemDoPedido, perguntaLiberada, questaoNegada, situacaoDaQuestao, type AlvoRevisao, type PedidoRevisao } from './pedidosRevisao';
 
 const negada = { id: 'q1', status: 'nao_comentada' as const, lida_em: null, comentario_monitor: null };
 const pendente = { id: 'q1', status: 'pendente' as const, lida_em: null, comentario_monitor: null };
@@ -149,6 +149,26 @@ describe('qual revisão vale', () => {
       expect(() => situacaoDaQuestao(q, [pergunta('pedida')], true)).not.toThrow();
       expect(situacaoDaQuestao(q, [], true)).toMatchObject({ selo: 'Comentada · nova', pedir: null });
     }
+  });
+});
+
+describe('pergunta liberada (some a frase "o Monitor não respondeu")', () => {
+  it('a última revisão da pergunta é liberada: sim', () => {
+    expect(perguntaLiberada('q1', [pergunta('liberada')])).toBe(true);
+    expect(perguntaLiberada('q1', [pergunta('liberada', { atendida_em: '2026-12-15T11:00:00Z' })])).toBe(true);
+  });
+  it('sem revisão da pergunta, pedida ou mantida: não', () => {
+    expect(perguntaLiberada('q1', [])).toBe(false);
+    expect(perguntaLiberada('q1', [pergunta('pedida')])).toBe(false);
+    expect(perguntaLiberada('q1', [pergunta('mantida', { recado: 'x' })])).toBe(false);
+  });
+  it('vale a mais recente, só do alvo pergunta e só desta questão', () => {
+    const antiga = (s: PedidoRevisao['situacao']) => pergunta(s, { pedida_em: '2026-12-10T10:00:00Z' });
+    const nova = (s: PedidoRevisao['situacao']) => pergunta(s, { pedida_em: '2026-12-15T10:00:00Z' });
+    expect(perguntaLiberada('q1', [antiga('mantida'), nova('liberada')])).toBe(true);
+    expect(perguntaLiberada('q1', [nova('mantida'), antiga('liberada')])).toBe(false);
+    expect(perguntaLiberada('q1', [rev('liberada')])).toBe(false);
+    expect(perguntaLiberada('q1', [{ ...pergunta('liberada'), questao_id: 'q2' }])).toBe(false);
   });
 });
 

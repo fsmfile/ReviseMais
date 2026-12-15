@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { href, ir } from '../lib/rota';
 import { AVISO_IA, DO_MONITOR, acertou, estadoDe, lerComentarioMonitor, NOME_MONITOR, NOME_MONITOR_CAP, type ComentarioMonitor, type Questao as TQuestao, type RespostaPergunta } from '../lib/questoes';
 import { excluirQuestao, marcarLida, useQuestoes } from '../lib/questoesStore';
-import { perguntaNegada, situacaoDaQuestao, ultimaRevisao, type AlvoRevisao, type PedidoRevisao, type SituacaoDaQuestao } from '../lib/pedidosRevisao';
+import { perguntaLiberada, perguntaNegada, situacaoDaQuestao, ultimaRevisao, type AlvoRevisao, type PedidoRevisao, type SituacaoDaQuestao } from '../lib/pedidosRevisao';
 import { Fala } from '../components/Fala';
 import { Rosto } from '../components/Rosto';
 import { AvisoDoMonitor } from '../components/AvisoDoMonitor';
@@ -142,7 +142,9 @@ export function Questao({ id }: { id: string }) {
           {q.status === 'pendente' && <p className="suave pequeno">{NOME_MONITOR_CAP} responde junto com o comentário da questão.</p>}
           {comentario?.resposta_pergunta && <RespostaDaPergunta r={comentario.resposta_pergunta} />}
           {q.status === 'nao_comentada' && <p className="suave pequeno">{NOME_MONITOR_CAP} não respondeu, porque a questão não é de estudo.</p>}
-          {comentario?.pergunta_fora_do_estudo && <p className="suave pequeno">Esta pergunta não é sobre estudo, então {NOME_MONITOR} não respondeu.</p>}
+          {comentario?.pergunta_fora_do_estudo && !perguntaLiberada(q.id, revisoes) && (
+            <p className="suave pequeno">Esta pergunta não é sobre estudo, então {NOME_MONITOR} não respondeu.</p>
+          )}
           {q.status === 'comentada' && comentario && !comentario.resposta_pergunta && !comentario.pergunta_fora_do_estudo && (
             <p className="suave pequeno">{NOME_MONITOR_CAP} não respondeu a esta pergunta. Ela será retomada na próxima rodada.</p>
           )}
