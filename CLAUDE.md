@@ -44,6 +44,10 @@ as chaves internas (`revisemais:*` no localStorage, UIDs do calendário) continu
   cada tela em celular (390), tablet (820) e PC (1440) em `capturas/`; o `relatorio.txt` acusa rolagem para o lado e erros de
   console. `-- hoje,plano` limita as telas; `-- --escuro` usa o tema escuro. **Rode antes de entregar mudança de tela.**
 
+## Nova senha e link vencido (15/12/2026)
+
+A administração gera link de nova senha (`redirect_to` = este app). `src/lib/linkDeSenha.ts` (**arquivo compartilhado**: igual a `src/link-de-senha.ts` do Tô Advogando; mude nos dois; puro) lê o `#` antes de o Supabase limpar; `backend.ts` guarda só o marcador de aba `sessionStorage['nova-senha']` (nunca o token). Tela: `src/pages/NovaSenha.tsx` (lógica em `novaSenha.ts`); link vencido: aviso no login ou no alto do app. Conferência: `py scripts/conferir-nova-senha.py` (porta 5391).
+
 ## Visual e navegação
 
 - Celular e tablet (até 1023px): marca + planos no topo e **barra inferior** (Hoje, Painel, Estudar, Tempo, Mais).

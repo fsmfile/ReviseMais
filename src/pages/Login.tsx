@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { supabase, supabaseChave, supabaseUrl } from '../lib/backend';
 import { entrarTrazendoDados, temSessaoAntiga, type Resultado } from '../lib/migracaoAntiga';
 
-export function Login() {
+export function Login({ aviso }: { aviso?: string }) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [modo, setModo] = useState<'entrar' | 'cadastrar'>('entrar');
@@ -47,6 +47,7 @@ export function Login() {
           Estude<span className="nome-mais">Mais</span>
         </h1>
         <p className="suave">Seus estudos e revisões para concursos, sincronizados em todos os aparelhos.</p>
+        {aviso && <p className="erro-texto">{aviso}</p>}
         {veioDoAntigo && (
           <p className="ok-texto">
             O EstudeMais mudou de servidor. Entre com seu e-mail e senha de sempre: seus planos, revisões e PDFs vêm junto.

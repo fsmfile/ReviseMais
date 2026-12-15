@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { mesclagemDisponivel, modoLocal, supabase, tabelasFaltando } from './lib/backend';
+import { chegadaDoLink, mesclagemDisponivel, modoLocal, supabase, tabelasFaltando } from './lib/backend';
+import { MSG_LINK_VENCIDO } from './lib/linkDeSenha';
+import { MARCADOR_NOVA_SENHA, recuperandoNoInicio, telaDaConta } from './lib/novaSenha';
 import { nomeCurto } from './lib/abreviar';
 import { useArrastarOrdem } from './lib/arrastar';
 import { planosAtivos, planosEncerrados } from './lib/concursos';
@@ -15,6 +17,7 @@ import { Repetidos } from './pages/Repetidos';
 import { Desempenho } from './pages/Desempenho';
 import { Hoje } from './pages/Hoje';
 import { Login } from './pages/Login';
+import { NovaSenha } from './pages/NovaSenha';
 import { NovoPlano } from './pages/NovoPlano';
 import { BarraCronometro, Estudar } from './pages/Estudar';
 import { useCronometro, useDecorrido } from './lib/cronometro';
@@ -36,19 +39,45 @@ import { editalParaVade, temDireito } from './lib/vade';
 
 export function App() {
   const [sessao, setSessao] = useState<Session | null | undefined>(modoLocal ? null : undefined);
+  // Chegou pelo link de nova senha (lido do endereço no carregamento do módulo) ou recarregou no meio da tela Nova senha.
+  const [recuperando, setRecuperando] = useState(() => recuperandoNoInicio(chegadaDoLink, sessionStorage.getItem(MARCADOR_NOVA_SENHA)));
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSessao(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSessao(s));
+    supabase.auth.getSession().then(({ data }) => {
+      setSessao(data.session);
+      if (!data.session) {
+        setRecuperando(false);
+        sessionStorage.removeItem(MARCADOR_NOVA_SENHA);
+      }
+    });
+    const { data } = supabase.auth.onAuthStateChange((e, s) => {
+      setSessao(s);
+      if (e === 'PASSWORD_RECOVERY') setRecuperando(true);
+      if (e === 'SIGNED_OUT') {
+        setRecuperando(false);
+        sessionStorage.removeItem(MARCADOR_NOVA_SENHA);
+      }
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
-  if (sessao === undefined) return <div className="carregando">Carregando…</div>;
-  if (!modoLocal && !sessao) return <Login />;
+  const tela = telaDaConta({ modoLocal, sessao: sessao === undefined ? undefined : !!sessao, recuperando });
+  if (tela === 'carregando') return <div className="carregando">Carregando…</div>;
+  if (tela === 'login') return <Login aviso={chegadaDoLink === 'link_vencido' ? MSG_LINK_VENCIDO : undefined} />;
+  if (tela === 'nova_senha')
+    return (
+      <NovaSenha
+        email={sessao?.user.email}
+        aoTerminar={() => {
+          sessionStorage.removeItem(MARCADOR_NOVA_SENHA);
+          setRecuperando(false);
+        }}
+      />
+    );
   return (
     <ProvedorDados chave={sessao?.user.id ?? 'local'}>
-      <Estrutura email={sessao?.user.email} />
+      <Estrutura email={sessao?.user.email} aviso={chegadaDoLink === 'link_vencido' ? MSG_LINK_VENCIDO : undefined} />
     </ProvedorDados>
   );
 }
@@ -96,8 +125,14 @@ const SECOES: { titulo: string; itens: ItemMenu[] }[] = [
   { titulo: 'Avisos', itens: [FERRAMENTAS[2]] },
 ];
 
-function Estrutura({ email }: { email?: string }) {
+function Estrutura({ email, aviso }: { email?: string; aviso?: string }) {
   const rota = useRota();
+  // O aviso de link vencido some na primeira troca de rota.
+  const rotaInicial = useRef(rota);
+  const [avisoAberto, setAvisoAberto] = useState(!!aviso);
+  useEffect(() => {
+    if (rota !== rotaInicial.current) setAvisoAberto(false);
+  }, [rota]);
   const larga = useTelaLarga();
   const { dados, carregando, acoes, executar } = useDados();
   // Concurso encerrado sai das abas (fica em Concursos encerrados).
@@ -216,6 +251,11 @@ function Estrutura({ email }: { email?: string }) {
         <MenuLateral rota={rota} email={email} contadores={{ questoes: questoesNovas }} temEncerrados={temEncerrados} temVade={temVade} aoFechar={() => setMenuAberto(false)} sair={sair} />
       )}
       <div className="conteudo">
+        {aviso && avisoAberto && (
+          <p className="erro-texto" role="status">
+            {aviso}
+          </p>
+        )}
         {!modoLocal && tabelasFaltando.has('sessoes') && (
           <div className="aviso-local">
             Para usar o cronômetro, o tempo de estudo e as cores personalizadas, rode no Supabase o arquivo <code>supabase/migrations/0002_sessoes_e_cores.sql</code> (SQL Editor → Run).

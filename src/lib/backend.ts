@@ -1,11 +1,29 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Dados, Tabela } from './types';
+import { lerChegadaDoLink } from './linkDeSenha';
+import { MARCADOR_NOVA_SENHA } from './novaSenha';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const chave = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 /** Build de manutenção (VITE_MANUTENCAO=1): o app só mostra o aviso e não fala com o banco. */
 export const emManutencao = import.meta.env.VITE_MANUTENCAO === '1';
+
+/**
+ * Como a pessoa chegou: pelo link de nova senha, por um link vencido ou de outro jeito. Lido do endereço aqui,
+ * **antes** do createClient, porque o Supabase limpa o `#...` ao processar o link.
+ */
+export const chegadaDoLink = lerChegadaDoLink(typeof location === 'undefined' ? '' : location.hash);
+if (typeof sessionStorage !== 'undefined' && typeof history !== 'undefined') {
+  if (chegadaDoLink === 'nova_senha') {
+    // Só o marcador, nunca o token. O hash fica: o Supabase precisa dele.
+    sessionStorage.setItem(MARCADOR_NOVA_SENHA, '1');
+  } else if (chegadaDoLink === 'link_vencido') {
+    sessionStorage.removeItem(MARCADOR_NOVA_SENHA);
+    // O aviso não pode voltar ao recarregar e a rota não deve ver o `#error=...`.
+    history.replaceState(history.state, '', location.pathname + location.search);
+  }
+}
 
 export const supabase: SupabaseClient | null = url && chave && !emManutencao ? createClient(url, chave) : null;
 export const supabaseChave = chave ?? '';
