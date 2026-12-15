@@ -2,16 +2,33 @@ import { useEffect, useState } from 'react';
 import { href, ir } from '../lib/rota';
 import { AVISO_IA, DO_MONITOR, acertou, estadoDe, lerComentarioMonitor, NOME_MONITOR, NOME_MONITOR_CAP, type ComentarioMonitor, type Questao as TQuestao, type RespostaPergunta } from '../lib/questoes';
 import { excluirQuestao, marcarLida, useQuestoes } from '../lib/questoesStore';
+import { perguntaNegada, situacaoDaQuestao, ultimaRevisao, type AlvoRevisao, type PedidoRevisao, type SituacaoDaQuestao } from '../lib/pedidosRevisao';
 import { Fala } from '../components/Fala';
 import { Rosto } from '../components/Rosto';
 import { AvisoDoMonitor } from '../components/AvisoDoMonitor';
 import { expressaoDoMonitor } from '../lib/mascote/expressoes';
-import { dataCurta, ResultadoMarcado, SeloEstado } from './Questoes';
+import { dataCurta, PedirRevisao, ResultadoMarcado, SeloEstado } from './Questoes';
 
 const seguro = (url?: string) => (url && /^https?:\/\//i.test(url) ? url : undefined);
 
+/** Dentro do cartão negado (da questão ou da pergunta): o estado da revisão, o recado do dono (como texto) e o botão. */
+function RevisaoDoAlvo({ id, alvo, s, revisoes }: { id: string; alvo: AlvoRevisao; s: SituacaoDaQuestao; revisoes: PedidoRevisao[] }) {
+  const temRevisao = !!ultimaRevisao(id, alvo, revisoes);
+  return (
+    <>
+      {temRevisao && (
+        <p className="qst-revisao-estado">
+          <span className={`qst-selo ${s.classe}`}>{s.selo}</span>
+        </p>
+      )}
+      {s.recado && <p className="qst-recado">Recado: {s.recado}</p>}
+      {s.pedir === alvo && s.textoDoBotao && <PedirRevisao id={id} alvo={alvo} texto={s.textoDoBotao} />}
+    </>
+  );
+}
+
 export function Questao({ id }: { id: string }) {
-  const { questoes, aprendizados, carregando } = useQuestoes();
+  const { questoes, aprendizados, revisoes, podeRepetir, carregando } = useQuestoes();
   const q = questoes.find((x) => x.id === id);
   const [apagando, setApagando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -34,6 +51,7 @@ export function Questao({ id }: { id: string }) {
 
   const meus = aprendizados.filter((a) => a.questoes.includes(q.id));
   const comentario = q.status === 'comentada' ? lerComentarioMonitor(q.comentario_monitor) : null;
+  const s = situacaoDaQuestao(q, revisoes, podeRepetir);
   const apagar = async () => {
     try {
       await excluirQuestao(q.id);
@@ -50,11 +68,17 @@ export function Questao({ id }: { id: string }) {
       </p>
       <div className="painel-topo">
         <h1>{q.materia}</h1>
-        <SeloEstado q={q} />
+        <SeloEstado q={q} revisoes={revisoes} podeRepetir={podeRepetir} />
       </div>
       <p className="suave pequeno">
         {[q.banca, q.prova].filter(Boolean).join(' · ')}
         {(q.banca || q.prova) && ' · '}cadastrada em {dataCurta(q.criada_em)}
+        {q.protocolo && (
+          <>
+            {' · '}
+            <span className="qst-protocolo">{q.protocolo}</span>
+          </>
+        )}
       </p>
 
       <section className="cartao">
@@ -87,9 +111,11 @@ export function Questao({ id }: { id: string }) {
         {q.comentario ? <p className="qst-texto">{q.comentario}</p> : <p className="suave">Você não escreveu nada aqui.</p>}
         {q.status === 'pendente' && (
           <div className="acoes">
-            <a className="botao secundario" href={href({ tela: 'questao-editar', id: q.id })}>
-              Editar
-            </a>
+            {s.editavel && (
+              <a className="botao secundario" href={href({ tela: 'questao-editar', id: q.id })}>
+                Editar
+              </a>
+            )}
             {apagando ? (
               <>
                 <button className="perigo" onClick={apagar}>
@@ -120,6 +146,7 @@ export function Questao({ id }: { id: string }) {
           {q.status === 'comentada' && comentario && !comentario.resposta_pergunta && !comentario.pergunta_fora_do_estudo && (
             <p className="suave pequeno">{NOME_MONITOR_CAP} não respondeu a esta pergunta. Ela será retomada na próxima rodada.</p>
           )}
+          {q.status === 'comentada' && perguntaNegada(q.comentario_monitor) && <RevisaoDoAlvo id={q.id} alvo="pergunta" s={s} revisoes={revisoes} />}
         </section>
       )}
 
@@ -128,14 +155,15 @@ export function Questao({ id }: { id: string }) {
           <h2>Aguardando {NOME_MONITOR}</h2>
           <p>
             {NOME_MONITOR_CAP} passa pelas questões de tempos em tempos, confere a resposta nas fontes oficiais e comenta o que você escreveu. Quando comentar,
-            a marca <strong>nova</strong> aparece na lista. Até lá você ainda pode editar.
+            a marca <strong>nova</strong> aparece na lista.{s.editavel && ' Até lá você ainda pode editar.'}
           </p>
           <AvisoDoMonitor />
         </section>
       ) : q.status === 'nao_comentada' ? (
-        <section className="cartao">
+        <section className="cartao qst-negada">
           <h2>Comentário {DO_MONITOR}</h2>
           <p className="suave">Isto não parece uma questão de estudo, então {NOME_MONITOR} não comentou.</p>
+          <RevisaoDoAlvo id={q.id} alvo="questao" s={s} revisoes={revisoes} />
         </section>
       ) : comentario ? (
         <ComentarioDoMonitor c={comentario} q={q} />

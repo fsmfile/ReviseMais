@@ -70,6 +70,11 @@ describe('formulário de questão', () => {
     expect(rascunhoDe(q).pergunta).toBe('dúvida');
     expect(rascunhoDe({ ...q, pergunta: undefined }).pergunta).toBe(''); // questão antiga do modo local
   });
+  it('montarQuestao devolve exatamente as 13 chaves (as que o banco deixa a pessoa gravar; protocolo e status ficam de fora)', () => {
+    expect(Object.keys(montarQuestao(base())!).sort()).toEqual(
+      ['plano_id', 'disciplina_id', 'assunto_id', 'materia', 'banca', 'prova', 'formato', 'enunciado', 'alternativas', 'marcada', 'gabarito', 'comentario', 'pergunta'].sort(),
+    );
+  });
   it('editar devolve o mesmo rascunho', () => {
     const q = { ...montarQuestao(base())!, id: 'x', status: 'pendente', comentario_monitor: null, comentada_em: null, lida_em: null, criada_em: '', atualizada_em: '' } as Questao;
     expect(rascunhoDe(q)).toEqual(base());
@@ -82,9 +87,9 @@ describe('estado da questão', () => {
     expect(estadoDe({ status: 'comentada', lida_em: null })).toBe('nova');
     expect(estadoDe({ status: 'comentada', lida_em: '2026-11-17T10:00:00Z' })).toBe('lida');
   });
-  it('não comentada (não é estudo) tem estado próprio: não conta como nova', () => {
+  it('não comentada (não é estudo) tem estado próprio: não conta como nova, e a pessoa lê "Negada"', () => {
     expect(estadoDe({ status: 'nao_comentada', lida_em: null })).toBe('nao_comentada');
-    expect(ROTULO_ESTADO.nao_comentada).toBe('Não comentada');
+    expect(ROTULO_ESTADO.nao_comentada).toBe('Negada');
   });
 });
 

@@ -188,7 +188,23 @@ button.fantasma:hover, .botao.fantasma:hover { background: var(--superficie-2); 
 .qst-selo.aguardando { background: var(--amarelo-fundo); color: var(--amarelo); }
 .qst-selo.nova { background: var(--primaria); color: var(--primaria-texto); }
 .qst-selo.lida { background: var(--verde-fundo); color: var(--verde); }
-.qst-selo.nao_comentada { background: var(--fundo); color: var(--texto-suave); border: 1px solid var(--borda); }
+.qst-selo.negada { background: var(--fundo); color: var(--texto-suave); border: 1px solid var(--borda); }
+.qst-selo.em-revisao { background: color-mix(in srgb, var(--primaria) 12%, var(--superficie)); color: var(--primaria); }
+/* Selos longos ("Comentada · pergunta negada · revisão concluída") quebram em vez de vazar no celular estreito */
+.qst-selo { max-width: 100%; white-space: normal; }
+/* Protocolo (EM-7K3QX) e pedido de revisão das negadas (0012) */
+.qst-protocolo { color: var(--texto-suave); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; white-space: nowrap; }
+.qst-pedir { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; margin-top: 0.6rem; }
+.qst-pedir button { gap: 0.45rem; }
+.qst-pedir .erro-texto { margin: 0; }
+/* Na lista, o botão fica fora do link do cartão, num rodapé colado nele */
+.qst-com-acao { display: grid; }
+.qst-com-acao > .qst-item { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-style: dashed; }
+.qst-com-acao > .qst-pedir { margin: 0; align-items: flex-end; padding: 0.55rem 1.1rem 0.7rem; background: var(--superficie); border: 1px solid var(--borda); border-top: 0; border-radius: 0 0 var(--raio) var(--raio); box-shadow: var(--sombra); }
+.qst-com-acao > .qst-item.nova + .qst-pedir { border-color: var(--primaria); box-shadow: 1px 0 0 var(--primaria), -1px 0 0 var(--primaria), 0 1px 0 var(--primaria); }
+.qst-com-acao > .qst-pedir .erro-texto { text-align: right; }
+.qst-revisao-estado { margin: 0.6rem 0 0; }
+.qst-recado { margin: 0.5rem 0 0; padding: 0.5rem 0.8rem; border-radius: 8px; background: var(--superficie-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .qst-acertou { color: var(--verde); font-weight: 600; }
 .qst-errou { color: var(--vermelho); font-weight: 600; }
 .qst-vazio p { max-width: 60ch; }

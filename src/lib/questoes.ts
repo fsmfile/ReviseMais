@@ -56,6 +56,8 @@ export interface RespostaPergunta {
 
 export interface Questao {
   id: string;
+  /** `EM-` e 5 letras, gerado pelo banco (0012); a pessoa vê e não grava. Ausente no modo local e antes da 0012. */
+  protocolo?: string;
   plano_id: string | null;
   disciplina_id: string | null;
   assunto_id: string | null;
@@ -171,7 +173,8 @@ export function validarRascunho(r: Rascunho): string[] {
   return erros;
 }
 
-export type DadosQuestao = Omit<Questao, 'id' | 'status' | 'comentario_monitor' | 'comentada_em' | 'lida_em' | 'criada_em' | 'atualizada_em'>;
+/** As 13 colunas que a pessoa pode gravar (o banco recusa as outras desde a 0012, inclusive o protocolo). */
+export type DadosQuestao = Omit<Questao, 'id' | 'protocolo' | 'status' | 'comentario_monitor' | 'comentada_em' | 'lida_em' | 'criada_em' | 'atualizada_em'>;
 
 /** Monta a linha para gravar. Devolve null se o rascunho não é válido. */
 export function montarQuestao(r: Rascunho): DadosQuestao | null {
@@ -203,7 +206,8 @@ export function estadoDe(q: Pick<Questao, 'status' | 'lida_em'>): EstadoQuestao 
   if (q.status === 'nao_comentada') return 'nao_comentada';
   return q.lida_em ? 'lida' : 'nova';
 }
-export const ROTULO_ESTADO: Record<EstadoQuestao, string> = { aguardando: `Aguardando ${NOME_MONITOR}`, nova: 'Comentada · nova', lida: 'Comentada', nao_comentada: 'Não comentada' };
+/** `nao_comentada` aparece como "Negada", a palavra do dono (a pessoa nunca vê a marca nem o motivo do Monitor). */
+export const ROTULO_ESTADO: Record<EstadoQuestao, string> = { aguardando: `Aguardando ${NOME_MONITOR}`, nova: 'Comentada · nova', lida: 'Comentada', nao_comentada: 'Negada' };
 
 /** Lê a resposta à pergunta com a mesma desconfiança do resto: sem texto de resposta, ou sem o porquê quando fora do assunto, não vale. */
 function lerRespostaPergunta(bruto: unknown): RespostaPergunta | undefined {

@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Icone } from '../components/Icone';
 import { href } from '../lib/rota';
 import { Rosto } from '../components/Rosto';
-import { acertou, agruparPorMateria, estadoDe, NOME_MONITOR, NOME_MONITOR_CAP, ROTULO_ESTADO, type Questao } from '../lib/questoes';
-import { anotarAprendizado, excluirAprendizado, useQuestoes } from '../lib/questoesStore';
+import { acertou, agruparPorMateria, estadoDe, NOME_MONITOR, NOME_MONITOR_CAP, type Questao } from '../lib/questoes';
+import { questaoNegada, situacaoDaQuestao, type AlvoRevisao, type PedidoRevisao } from '../lib/pedidosRevisao';
+import { anotarAprendizado, excluirAprendizado, pedirRevisao, useQuestoes } from '../lib/questoesStore';
 
 const fmtData = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
 export const dataCurta = (iso: string) => fmtData.format(new Date(iso));
@@ -24,9 +25,39 @@ export function Abas({ ativa }: { ativa: 'questoes' | 'caderno' }) {
   );
 }
 
-export function SeloEstado({ q }: { q: Pick<Questao, 'status' | 'lida_em'> }) {
-  const e = estadoDe(q);
-  return <span className={`qst-selo ${e}`}>{ROTULO_ESTADO[e]}</span>;
+export function SeloEstado({ q, revisoes, podeRepetir }: { q: Pick<Questao, 'id' | 'status' | 'lida_em' | 'comentario_monitor'>; revisoes: PedidoRevisao[]; podeRepetir: boolean }) {
+  const s = situacaoDaQuestao(q, revisoes, podeRepetir);
+  return <span className={`qst-selo ${s.classe}`}>{s.selo}</span>;
+}
+
+/** Botão "Pedir revisão" (da questão ou da pergunta): desligado enquanto envia, com a mensagem embaixo dele. */
+export function PedirRevisao({ id, alvo, texto, classe = '' }: { id: string; alvo: AlvoRevisao; texto: string; classe?: string }) {
+  const [enviando, setEnviando] = useState(false);
+  const [mensagem, setMensagem] = useState<string | null>(null);
+  // Dois toques antes de a tela redesenhar o botão desligado: o segundo não faz nada.
+  const enviandoAgora = useRef(false);
+  const pedir = async () => {
+    if (enviandoAgora.current) return;
+    enviandoAgora.current = true;
+    setEnviando(true);
+    setMensagem(null);
+    const m = await pedirRevisao(id, alvo);
+    enviandoAgora.current = false;
+    setMensagem(m);
+    setEnviando(false);
+  };
+  return (
+    <div className="qst-pedir">
+      <button className={classe} onClick={pedir} disabled={enviando}>
+        <Icone nome="historico" tamanho={16} /> {texto}
+      </button>
+      {mensagem && (
+        <p className="erro-texto" role="alert">
+          {mensagem}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function ResultadoMarcado({ q }: { q: Pick<Questao, 'marcada' | 'gabarito'> }) {
@@ -44,14 +75,19 @@ function SemTabelas() {
 }
 
 export function Questoes() {
-  const { questoes, carregando, erro, semTabelas } = useQuestoes();
-  const [filtro, setFiltro] = useState<'todas' | 'aguardando' | 'comentadas'>('todas');
+  const { questoes, revisoes, podeRepetir, carregando, erro, semTabelas } = useQuestoes();
+  const [filtro, setFiltro] = useState<'todas' | 'aguardando' | 'comentadas' | 'negadas'>('todas');
   const visiveis = useMemo(
-    () => questoes.filter((q) => (filtro === 'todas' ? true : filtro === 'aguardando' ? q.status === 'pendente' : q.status === 'comentada')),
+    () =>
+      questoes.filter((q) =>
+        filtro === 'todas' ? true : filtro === 'aguardando' ? q.status === 'pendente' : filtro === 'negadas' ? questaoNegada(q) : q.status === 'comentada',
+      ),
     [questoes, filtro],
   );
   const aguardando = questoes.filter((q) => q.status === 'pendente').length;
   const comentadas = questoes.filter((q) => q.status === 'comentada').length;
+  const negadas = questoes.filter(questaoNegada).length;
+  const rotulo = { todas: 'Todas', aguardando: `Aguardando (${aguardando})`, comentadas: `Comentadas (${comentadas})`, negadas: `Negadas (${negadas})` };
 
   return (
     <div className="pagina-questoes">
@@ -89,36 +125,44 @@ export function Questoes() {
       ) : (
         <>
           <div className="qst-filtros" role="group" aria-label="Filtrar">
-            {(['todas', 'aguardando', 'comentadas'] as const).map((f) => (
+            {(['todas', 'aguardando', 'comentadas', 'negadas'] as const).map((f) => (
               <button key={f} className={`chip ${filtro === f ? 'sel' : ''}`} onClick={() => setFiltro(f)} aria-pressed={filtro === f}>
-                {f === 'todas' ? 'Todas' : f === 'aguardando' ? `Aguardando (${aguardando})` : `Comentadas (${comentadas})`}
+                {rotulo[f]}
               </button>
             ))}
           </div>
           {!visiveis.length && <p className="suave">Nenhuma questão neste filtro.</p>}
           <ul className="qst-lista">
-            {visiveis.map((q) => (
-              <li key={q.id}>
-                <a className={`cartao qst-item ${estadoDe(q) === 'nova' ? 'nova' : ''}`} href={href({ tela: 'questao', id: q.id })}>
-                  <span className="qst-item-topo">
-                    <strong>
-                      {estadoDe(q) === 'nova' && <Rosto papel="monitor" expressao="pensando" tamanho={28} className="qst-item-rosto" />}
-                      {q.materia}
-                    </strong>
-                    <SeloEstado q={q} />
-                  </span>
-                  <span className="qst-trecho">{q.enunciado}</span>
-                  <span className="qst-item-pe suave pequeno">
-                    <ResultadoMarcado q={q} />
-                    <span>
-                      {[q.banca, q.prova].filter(Boolean).join(' · ')}
-                      {(q.banca || q.prova) && ' · '}
-                      {dataCurta(q.criada_em)}
+            {visiveis.map((q) => {
+              const s = situacaoDaQuestao(q, revisoes, podeRepetir);
+              return (
+                // O botão fica fora do link do cartão (um <a> não leva botão dentro), na mesma <li>.
+                <li key={q.id} className={s.pedir ? 'qst-com-acao' : undefined}>
+                  <a className={`cartao qst-item ${estadoDe(q) === 'nova' ? 'nova' : ''}`} href={href({ tela: 'questao', id: q.id })}>
+                    <span className="qst-item-topo">
+                      <strong>
+                        {estadoDe(q) === 'nova' && <Rosto papel="monitor" expressao="pensando" tamanho={28} className="qst-item-rosto" />}
+                        <span>
+                          {q.protocolo && <span className="qst-protocolo">{q.protocolo} · </span>}
+                          {q.materia}
+                        </span>
+                      </strong>
+                      <SeloEstado q={q} revisoes={revisoes} podeRepetir={podeRepetir} />
                     </span>
-                  </span>
-                </a>
-              </li>
-            ))}
+                    <span className="qst-trecho">{q.enunciado}</span>
+                    <span className="qst-item-pe suave pequeno">
+                      <ResultadoMarcado q={q} />
+                      <span>
+                        {[q.banca, q.prova].filter(Boolean).join(' · ')}
+                        {(q.banca || q.prova) && ' · '}
+                        {dataCurta(q.criada_em)}
+                      </span>
+                    </span>
+                  </a>
+                  {s.pedir && s.textoDoBotao && <PedirRevisao id={q.id} alvo={s.pedir} texto={s.textoDoBotao} classe="secundario" />}
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

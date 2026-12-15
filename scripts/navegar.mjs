@@ -4,6 +4,8 @@
 //   npm run navegar                 todas as telas, nos três tamanhos
 //   npm run navegar -- hoje,plano   só essas telas
 //   npm run navegar -- --escuro     no tema escuro
+//   npm run navegar -- questoes,questoes-revisao --aparelhos=celular,pequeno --saida=C:/pasta
+//                                   só esses aparelhos (pequeno = celular de 320 px, fora do padrão) e as fotos em outra pasta
 //
 // Saída: capturas/<tela>-<aparelho>.png e capturas/relatorio.txt (rolagem para o lado,
 // botões pequenos demais para o dedo e erros de console). O app roda em "modo local"
@@ -25,7 +27,7 @@ const quer = (n) => pedido === 'tudo' || pedido.split(',').includes(n);
 const PORTA_APP = 5331;
 const PORTA_CDP = 9345;
 const URL_APP = `http://localhost:${PORTA_APP}/`;
-const saida = join(process.cwd(), 'capturas');
+const saida = args.find((a) => a.startsWith('--saida='))?.slice(8) || join(process.cwd(), 'capturas');
 mkdirSync(saida, { recursive: true });
 if (pedido === 'tudo') for (const f of readdirSync(saida)) if (f.endsWith('.png')) rmSync(join(saida, f));
 
@@ -217,11 +219,15 @@ const nota = (...a) => {
   console.log(linha);
 };
 
-const APARELHOS = [
+const TODOS_APARELHOS = [
   { nome: 'celular', largura: 390, altura: 844, toque: true },
   { nome: 'tablet', largura: 820, altura: 1180, toque: true },
   { nome: 'pc', largura: 1440, altura: 900, toque: false },
+  // Celular estreito (iPhone SE de 1ª geração e Androids pequenos): só quando pedido em --aparelhos.
+  { nome: 'pequeno', largura: 320, altura: 640, toque: true },
 ];
+const PEDIDOS = args.find((a) => a.startsWith('--aparelhos='))?.slice(12).split(',') ?? ['celular', 'tablet', 'pc'];
+const APARELHOS = TODOS_APARELHOS.filter((a) => PEDIDOS.includes(a.nome));
 
 /** Mede o que costuma dar errado: rolagem para o lado e alvos de toque pequenos. */
 const MEDIR = `(() => {
@@ -271,13 +277,13 @@ const ir = async (hash) => {
 const clicar = (seletor, texto) =>
   js(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(seletor)})]; const el = ${texto ? `els.find((e) => e.textContent.includes(${JSON.stringify(texto)}))` : 'els[0]'}; if (!el) return false; el.click(); return true; })()`);
 
-/** Questões de exemplo para as telas de Minhas questões (uma comentada e nova, uma pendente, uma comentada e lida). */
+/** Questões de exemplo para as telas de Minhas questões (comentada e nova, pendente, comentada e lida, negadas e as revisões). */
 function questoesExemplo() {
   const t = (n) => new Date(Date.now() - n * 86400000).toISOString();
   const base = { plano_id: 'p1', disciplina_id: null, assunto_id: null, banca: 'FGV', prova: '41º Exame de Ordem', formato: 'multipla', criada_em: t(3), atualizada_em: t(3), lida_em: null, comentada_em: null, comentario_monitor: null };
   const alts = (...x) => x.map((texto, i) => ({ letra: 'ABCD'[i], texto }));
   const q1 = {
-    ...base, id: 'q1', materia: 'Direito Constitucional', status: 'comentada', comentada_em: t(1), marcada: 'B', gabarito: 'C',
+    ...base, id: 'q1', protocolo: 'EM-7K3QX', materia: 'Direito Constitucional', status: 'comentada', comentada_em: t(1), marcada: 'B', gabarito: 'C',
     enunciado: 'João, servidor público, teve a remoção negada sem motivação. O prazo para impetrar mandado de segurança contra o ato conta-se a partir de quando, e qual é a sua natureza?',
     alternativas: alts('Da ciência do ato, prazo prescricional de 120 dias.', 'Do ato, prazo de 5 anos.', 'Da ciência do ato, prazo decadencial de 120 dias.', 'Da decisão final do recurso administrativo, sempre.'),
     comentario: 'Errei porque confundi com o prazo da ação popular. Estudei que o MS tem prazo de 120 dias, contado da ciência do ato, e que o prazo não se suspende nem se interrompe.',
@@ -295,12 +301,12 @@ function questoesExemplo() {
       fontes: [{ referencia: 'Lei 12.016/09, art. 23', url: 'https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2009/lei/l12016.htm' }, { referencia: 'Súmula 632 do STF' }],
     },
   };
-  const q2 = { ...base, id: 'q2', materia: 'Ética Profissional', status: 'pendente', criada_em: t(0), atualizada_em: t(0), marcada: 'A', gabarito: 'A', banca: null, prova: null,
+  const q2 = { ...base, id: 'q2', protocolo: 'EM-3RT8B', materia: 'Ética Profissional', status: 'pendente', criada_em: t(0), atualizada_em: t(0), marcada: 'A', gabarito: 'A', banca: null, prova: null,
     enunciado: 'O advogado pode receber honorários em bens do cliente?', alternativas: alts('Sim, desde que ajustado.', 'Nunca.', 'Só com autorização da OAB.'), comentario: 'Lembrei do CED, art. 50.' };
-  const q3 = { ...base, id: 'q3', materia: 'Direito Constitucional', status: 'comentada', criada_em: t(8), comentada_em: t(6), lida_em: t(5), marcada: 'C', gabarito: 'C', formato: 'certo_errado', banca: 'Cebraspe', prova: null,
+  const q3 = { ...base, id: 'q3', protocolo: 'EM-9JD2V', materia: 'Direito Constitucional', status: 'comentada', criada_em: t(8), comentada_em: t(6), lida_em: t(5), marcada: 'C', gabarito: 'C', formato: 'certo_errado', banca: 'Cebraspe', prova: null,
     enunciado: 'O habeas corpus é cabível contra punição disciplinar militar.', alternativas: [{ letra: 'C', texto: 'Certo' }, { letra: 'E', texto: 'Errado' }], comentario: 'Só quanto à legalidade, não ao mérito.',
     comentario_monitor: { versao: 1, resposta_oficial: { letra: 'E', confere: false, observacao: 'Pela CF, art. 142, § 2º, não cabe habeas corpus em relação a punições disciplinares militares, mas o STF admite quanto à legalidade.' }, alternativas: [], sobre_o_que_voce_escreveu: { acertou: [], ajustar: ['O gabarito informado parece divergir do texto constitucional.'], faltou: [] }, complemento: [], parecidas: [], fontes: [{ referencia: 'CF, art. 142, § 2º' }], duvida: 'Se a banca considerou a leitura jurisprudencial, o gabarito pode ser outro.' } };
-  const q4 = { ...base, id: 'q4', materia: 'Direito Penal', status: 'comentada', criada_em: t(2), atualizada_em: t(2), comentada_em: t(0), marcada: 'B', gabarito: 'B', prova: null, banca: 'FGV',
+  const q4 = { ...base, id: 'q4', protocolo: 'EM-6MZ5C', materia: 'Direito Penal', status: 'comentada', criada_em: t(2), atualizada_em: t(2), comentada_em: t(0), marcada: 'B', gabarito: 'B', prova: null, banca: 'FGV',
     enunciado: 'Ao perceber que a vítima ainda respirava, o agente socorre-a por conta própria e impede a morte. Qual é a consequência para o agente, que já havia ferido a vítima com intenção de matá-la?',
     alternativas: alts('Responde por tentativa de homicídio.', 'Responde só pelos atos já praticados (lesão corporal), por arrependimento eficaz.', 'Fica isento de qualquer pena.', 'Responde por homicídio consumado.'),
     comentario: 'Acertei porque lembrei do arrependimento eficaz do art. 15.',
@@ -314,13 +320,28 @@ function questoesExemplo() {
         resposta: 'A diferença está no que é dito sobre a vítima. Calúnia (art. 138): imputar falsamente a alguém um fato definido como crime. Pista: "ele roubou", "ela é traficante". Difamação (art. 139): imputar fato ofensivo à reputação, que não é crime. Pista: "ele trai a esposa", "ela não paga as contas". Injúria (art. 140): atribuir qualidade negativa, ofendendo a dignidade ou o decoro, sem fato determinado. Pista: "idiota", "incompetente". Foi atribuído um fato? É calúnia ou difamação; um xingamento ou qualidade? Injúria.',
         fontes: [{ referencia: 'CP, arts. 138, 139 e 140', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del2848compilado.htm' }] } } };
   // Não é estudo (docs/MONITOR.md): a questão inteira (q5) e só a pergunta (q6).
-  const q5 = { ...base, id: 'q5', materia: 'Outros', status: 'nao_comentada', criada_em: t(1), atualizada_em: t(1), comentada_em: t(0), marcada: null, gabarito: 'A', banca: null, prova: null,
+  const q5 = { ...base, id: 'q5', protocolo: 'EM-4HW8N', materia: 'Outros', status: 'nao_comentada', criada_em: t(1), atualizada_em: t(1), comentada_em: t(0), marcada: null, gabarito: 'A', banca: null, prova: null,
     enunciado: 'Qual o melhor dia para viajar para Búzios?', alternativas: alts('Sexta', 'Sábado'), comentario: '', pergunta: 'Você também viaja?' };
-  const q6 = { ...q4, id: 'q6', criada_em: t(1), pergunta: 'Qual é o seu nome? Quem está respondendo aí?',
+  const q6 = { ...q4, id: 'q6', protocolo: 'EM-X2B7K', criada_em: t(1), pergunta: 'Qual é o seu nome? Quem está respondendo aí?',
     comentario_monitor: { ...q4.comentario_monitor, resposta_pergunta: undefined, pergunta_fora_do_estudo: true } };
+  // Revisão de negadas (0012): pedida (q7), mantida com recado (q8), pergunta liberada (q9) e questão liberada, de volta a pendente (q10).
+  const q7 = { ...q5, id: 'q7', protocolo: 'EM-8XA4R', criada_em: t(2), atualizada_em: t(2), comentada_em: t(1), pergunta: '',
+    enunciado: 'Quanto custa a passagem de ônibus do Rio para Cabo Frio?', alternativas: alts('R$ 80', 'R$ 120') };
+  const q8 = { ...q5, id: 'q8', protocolo: 'EM-5HNC3', criada_em: t(4), atualizada_em: t(4), comentada_em: t(3), pergunta: '',
+    enunciado: 'Me indica um restaurante bom no centro, perto da prova?', alternativas: alts('Sim', 'Não') };
+  const q9 = { ...q6, id: 'q9', protocolo: 'EM-2P9DM', criada_em: t(5), pergunta: 'Você é uma pessoa ou um robô?' };
+  const q10 = { ...q2, id: 'q10', protocolo: 'EM-Q4W7Z', materia: 'Direito Civil', criada_em: t(6), atualizada_em: t(0), marcada: 'B', gabarito: 'B',
+    enunciado: 'Meu vizinho faz barulho toda noite até as 2h. O que o Código Civil diz sobre o uso anormal da propriedade?', alternativas: alts('Nada.', 'O vizinho prejudicado pode fazer cessar as interferências (art. 1.277).', 'Só a polícia resolve.'), comentario: 'Direito de vizinhança.' };
+  const rev = (id, questao_id, alvo, situacao, dias, extra = {}) => ({ id, questao_id, alvo, situacao, pedida_em: t(dias), recado: null, atendida_em: null, ...extra });
   const a = (id, materia, texto, fonte, origem, questoes) => ({ id, materia, assunto_id: null, texto, fonte, origem, questoes, criado_em: t(1) });
   return {
-    questoes: [q2, q5, q6, q4, q1, q3],
+    questoes: [q2, q10, q5, q7, q6, q4, q1, q8, q9, q3],
+    revisoes: [
+      rev('rv1', 'q7', 'questao', 'pedida', 1),
+      rev('rv2', 'q8', 'questao', 'mantida', 3, { recado: 'Isto é sobre um restaurante, não sobre o que cai na prova. Cadastre aqui as questões dos seus simulados.' }),
+      rev('rv3', 'q9', 'pergunta', 'liberada', 4),
+      rev('rv4', 'q10', 'questao', 'liberada', 1),
+    ],
     aprendizados: [
       a('a1', 'Direito Constitucional', 'O prazo do mandado de segurança é decadencial: 120 dias da ciência do ato, sem suspensão nem interrupção.', 'Lei 12.016/09, art. 23', 'monitor', ['q1']),
       a('a2', 'Direito Constitucional', 'Súmula 632 do STF: é constitucional o prazo de decadência do mandado de segurança.', 'Súmula 632 do STF', 'monitor', ['q1']),
@@ -351,6 +372,10 @@ const TELAS = [
   ['questao-pergunta', '#/questao/q4'],
   ['questao-nao-comentada', '#/questao/q5'],
   ['questao-pergunta-fora', '#/questao/q6'],
+  ['questao-revisao-pedida', '#/questao/q7'],
+  ['questao-revisao-mantida', '#/questao/q8'],
+  ['questao-pergunta-liberada', '#/questao/q9'],
+  ['questao-liberada', '#/questao/q10'],
 ];
 
 /** Digita num campo controlado do React (dispara o evento que ele escuta). */
@@ -468,12 +493,62 @@ try {
       await dormir(800);
       await esperarApp();
       await ir('#/questoes');
-      nota('fluxo: questões na lista (esperado 5)', await js(`document.querySelectorAll('.qst-lista li').length`));
+      nota(`fluxo: questões na lista (esperado ${questoesExemplo().questoes.length + 1})`, await js(`document.querySelectorAll('.qst-lista li').length`));
       nota('fluxo: novas antes de abrir q1 (esperado 1)', await js(`document.querySelectorAll('.qst-item.nova').length`));
       await ir('#/questao/q1');
       await dormir(400);
       await ir('#/questoes');
       nota('fluxo: novas depois de abrir q1 (esperado 0)', await js(`document.querySelectorAll('.qst-item.nova').length`));
+    }
+    if (quer('questoes-revisao')) {
+      // Revisão de negadas no modo local: selos e botões da lista, um toque = um pedido gravado no aparelho, dois toques
+      // rápidos = um pedido só (Review Focus 2), "Editar" some na questão liberada e o recado aparece na mantida.
+      await js(`localStorage.setItem('revisemais:questoes', ${JSON.stringify(JSON.stringify(questoesExemplo()))})`);
+      await cmd('Page.reload');
+      await dormir(800);
+      await esperarApp();
+      const item = (id) => `[...document.querySelectorAll('.qst-lista > li')].find((li) => li.querySelector('a.qst-item')?.getAttribute('href') === '#/questao/${id}')`;
+      const seloDe = (id) => js(`${item(id)}?.querySelector('.qst-selo')?.textContent ?? '(sem item)'`);
+      const botaoDe = (id) => js(`${item(id)}?.querySelector(':scope > .qst-pedir button')?.textContent.trim() ?? '(sem botão)'`);
+      const revisoesNoAparelho = (id) => js(`(JSON.parse(localStorage.getItem('revisemais:questoes')).revisoes ?? []).filter((r) => r.questao_id === ${JSON.stringify(id)}).length`);
+      await ir('#/questoes');
+      nota('revisão: selos na lista', await js(`[...document.querySelectorAll('.qst-lista > li')].map((li) => li.querySelector('a.qst-item').getAttribute('href').split('/').pop() + ' ' + li.querySelector('.qst-selo').textContent).join(' | ')`));
+      nota('revisão: botões na lista (esperado q5 Pedir revisão, q6 Pedir revisão da pergunta)', await js(`[...document.querySelectorAll('.qst-lista > li > .qst-pedir button')].map((b) => b.closest('li').querySelector('a').getAttribute('href').split('/').pop() + ' ' + b.textContent.trim()).join(' | ')`));
+      nota('revisão: botão dentro de um link (esperado 0)', await js(`document.querySelectorAll('.qst-lista a button').length`));
+      nota('revisão: protocolo no item q5', await js(`${item('q5')}?.querySelector('.qst-item-topo strong')?.textContent`));
+      await foto('revisao-lista', ap);
+      await js(`document.querySelector('.qst-filtros .chip:last-child').click()`);
+      await dormir(300);
+      nota('revisão: filtro Negadas', await js(`document.querySelector('.qst-filtros .chip.sel')?.textContent + ' | itens: ' + document.querySelectorAll('.qst-lista > li').length`));
+      await js(`[...document.querySelectorAll('.qst-filtros .chip')][0].click()`);
+      await dormir(200);
+      // Dois toques rápidos (no mesmo instante, antes de a tela redesenhar) na negada q5.
+      nota('revisão: q5 antes (revisões no aparelho, esperado 0)', await revisoesNoAparelho('q5'));
+      await js(`(() => { const b = ${item('q5')}.querySelector('.qst-pedir button'); b.click(); b.click(); })()`);
+      await dormir(500);
+      nota('revisão: q5 depois de dois toques rápidos (esperado 1)', await revisoesNoAparelho('q5'));
+      nota('revisão: q5 selo (esperado Revisão pedida · aguardando)', await seloDe('q5'));
+      nota('revisão: q5 botão some (esperado (sem botão))', await botaoDe('q5'));
+      // Um toque na pergunta negada q6.
+      await js(`${item('q6')}.querySelector('.qst-pedir button').click()`);
+      await dormir(500);
+      nota('revisão: q6 depois de um toque (esperado 1)', await revisoesNoAparelho('q6'));
+      nota('revisão: q6 selo (esperado Comentada · revisão da pergunta pedida)', await seloDe('q6'));
+      nota('revisão: mensagens de erro na lista (esperado 0)', await js(`document.querySelectorAll('.qst-lista .erro-texto').length`));
+      await foto('revisao-lista-depois', ap);
+      await ir('#/questao/q10');
+      nota('revisão: questão liberada (q10) sem Editar (esperado false)', await js(`[...document.querySelectorAll('.pagina-questao a')].some((a) => a.textContent.trim() === 'Editar')`));
+      nota('revisão: questão pendente sem revisão (q2) com Editar (esperado true)', await (async () => {
+        await ir('#/questao/q2');
+        return js(`[...document.querySelectorAll('.pagina-questao a')].some((a) => a.textContent.trim() === 'Editar')`);
+      })());
+      await ir('#/questao/q8');
+      nota('revisão: recado na mantida (q8)', await js(`document.querySelector('.qst-recado')?.textContent ?? '(sem recado)'`));
+      nota('revisão: botão na mantida sem poder repetir (esperado 0)', await js(`document.querySelectorAll('.qst-pedir button').length`));
+      await ir('#/questao/q5');
+      nota('revisão: detalhe da q5 depois do pedido', await js(`document.querySelector('.qst-negada .qst-revisao-estado')?.textContent ?? '(sem estado)'`));
+      await foto('revisao-detalhe-pedida', ap);
+      await js(`localStorage.setItem('revisemais:questoes', ${JSON.stringify(JSON.stringify(questoesExemplo()))})`);
     }
     if (quer('colar')) {
       // Colar a questão copiada do QConcursos (letra numa linha, texto na seguinte): separa e preenche o formulário.
