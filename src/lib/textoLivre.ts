@@ -87,7 +87,7 @@ export function separarTexto(texto: string): TextoLido {
   const letraMalLida = trechos.some((t) => t.split('\n').slice(1).some((l) => PARECE_LETRA.test(l)));
   const segura = !!enunciado && alts.length >= MINIMO_SEGURO && alts.every((a) => a.texto) && !avisos.length && !letraMalLida && !respostas.certoErrado;
   if (segura) return { segura, formato: 'multipla', enunciado, alternativas: alts, marcada: respostas.marcada, gabarito: respostas.gabarito || (p.gabarito ?? ''), ...dados };
-  return { segura: false, formato: 'multipla', enunciado: texto.trim(), alternativas: [], marcada: respostas.marcada, gabarito: respostas.gabarito, ...dados };
+  return { segura: false, formato: 'multipla', enunciado: texto.trim(), alternativas: [], ...(respostas.certoErrado ? { marcada: '', gabarito: '' } : { marcada: respostas.marcada, gabarito: respostas.gabarito }), ...dados };
 }
 
 /** A questão de volta a um texto só: o que a pessoa escreveu ou, nas de antes, as partes em linhas. */

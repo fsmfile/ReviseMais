@@ -56,6 +56,10 @@ describe('separar o texto escrito num campo só', () => {
     const mal = `Banca: Cebraspe\n${Q}\n4) 30 dias\n8) 60 dias\n≈) 120 dias\nD) 180 dias`;
     expect(separarTexto(mal)).toMatchObject({ segura: false, formato: 'multipla', enunciado: mal, alternativas: [] });
   });
+  it('"marquei errado" numa questão com alternativas: não adivinha a letra E, deixa para o Monitor', () => {
+    const texto = `${quatro}\nmarquei errado`;
+    expect(separarTexto(texto)).toMatchObject({ segura: false, enunciado: texto, marcada: '', gabarito: '' });
+  });
   it('lê banca, prova e matéria do cabeçalho', () => {
     expect(separarTexto(`Ano: 2024 Banca: FGV Órgão: OAB Prova: FGV - 2024 - OAB - Exame XLI - Primeira Fase\nDireito Constitucional\n${quatro}`)).toMatchObject({
       segura: true,
