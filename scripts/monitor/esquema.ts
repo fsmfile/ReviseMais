@@ -8,6 +8,14 @@
 //     {
 //       "questao_id": "uuid",
 //       "user_id": "uuid",                      // o mesmo do arquivo do lote
+//       "separacao": {                          // OBRIGATÓRIA quando a questão tem texto_livre e alternativas vazia; opcional (corrige a do
+//                                               // app) quando tem texto_livre e alternativas; proibida sem texto_livre
+//         "formato": "multipla" | "certo_errado",
+//         "enunciado": "como a pessoa escreveu",
+//         "alternativas": [ { "letra": "A", "texto": "como a pessoa escreveu" } ],   // vazia se o texto não traz (aí confere: "duvida")
+//         "marcada": "A" | null,                // só se o TEXTO diz o que ela marcou
+//         "gabarito": "B" | null                // só se o TEXTO diz qual é a certa (a que você encontrar vai em resposta_oficial)
+//       },
 //       "comentario": {                         // vai inteiro para questoes.comentario_monitor
 //         "versao": 1,
 //         "resposta_oficial": { "letra": "C", "confere": true | false | "duvida", "observacao": "opcional" },
@@ -40,9 +48,13 @@
 //   ]
 // }
 //
+// Fidelidade da separacao (separacao.ts): o item é recusado se um pedaço não é o que a pessoa escreveu ou traz número novo.
+//
 // Liberadas pelo dono (revisão de negada, migração 0012; revisoes.ts): a questão do lote leva "liberada".
 //   "questao": a questão já foi conferida por uma pessoa; não aceita fora_do_estudo alvo "questao" (a pergunta ainda pode ser negada).
 //   "pergunta": a questão já está comentada e só a pergunta foi liberada; "comentario_existente" é o comentário gravado (contexto).
+
+import { comSeparacao, errosDaSeparacao, precisaSeparar, semGabarito } from './separacao.ts';
 
 export interface Pendente {
   id: string;
@@ -52,6 +64,11 @@ export interface Pendente {
   materia: string;
   formato: 'multipla' | 'certo_errado';
   alternativas: { letra: string; texto: string }[];
+  /** A questão como a pessoa escreveu, inteira (0013). Nula nas cadastradas em partes. */
+  texto_livre?: string | null;
+  marcada?: string | null;
+  /** '' = a pessoa não informou a resposta certa. */
+  gabarito?: string;
   /** O dono liberou depois de negada: a questão (`questao`) ou só a pergunta (`pergunta`). Ausente ou null: como sempre. */
   liberada?: 'questao' | 'pergunta' | null;
   /** Só no modo só a pergunta: o comentário que já está gravado na questão, como contexto para o agente. */
@@ -67,9 +84,19 @@ export interface ForaDoEstudo {
   motivo: string;
 }
 
+/** As partes que o Monitor leu no texto_livre. */
+export interface SeparacaoMonitor {
+  formato: 'multipla' | 'certo_errado';
+  enunciado: string;
+  alternativas: { letra: string; texto: string }[];
+  marcada: string | null;
+  gabarito: string | null;
+}
+
 export interface ItemSaida {
   questao_id: string;
   user_id: string;
+  separacao?: SeparacaoMonitor;
   /** Ausente só quando `fora_do_estudo.alvo` é `questao`. */
   comentario?: Record<string, unknown>;
   fora_do_estudo?: ForaDoEstudo;
@@ -96,20 +123,21 @@ function errosDaResposta(rp: unknown, erro: (m: string) => void): void {
   for (const f of fp) if (ehObjeto(f) && f.url != null && !(typeof f.url === 'string' && /^https?:\/\//.test(f.url))) erro('fonte da resposta com url inválida');
 }
 
-/** Mensagens de erro do item. Lista vazia = pode gravar. `pendente` é a questão exportada (confere letras). */
-export function validarItem(item: unknown, pendente: Pendente | undefined): string[] {
+/** Mensagens de erro do item. Lista vazia = pode gravar. `doLote` é a questão exportada (confere a separação e as letras). */
+export function validarItem(item: unknown, doLote: Pendente | undefined): string[] {
   const e: string[] = [];
   if (!ehObjeto(item)) return ['item não é um objeto'];
   if (!ehTexto(item.questao_id)) return ['falta questao_id'];
   const id = item.questao_id;
   const erro = (m: string) => e.push(`${id}: ${m}`);
+  let pendente = doLote;
   if (!pendente) return [`${id}: questão não está entre as pendentes exportadas (já comentada, apagada ou de outro lote)`];
 
   // Pergunta liberada pelo dono: a questão já está comentada; o item traz só a resposta à pergunta.
   // Lista de aprendizados vazia conta como ausente (o agente aprendeu que "todas as listas existem, mesmo vazias").
   if (pendente.liberada === 'pergunta') {
     const comAlgo = (v: unknown) => v != null && !(Array.isArray(v) && v.length === 0);
-    if (item.fora_do_estudo != null || item.comentario != null || comAlgo(item.aprendizados_novos) || comAlgo(item.aprendizados_existentes)) {
+    if (item.fora_do_estudo != null || item.comentario != null || item.separacao != null || comAlgo(item.aprendizados_novos) || comAlgo(item.aprendizados_existentes)) {
       return [`${id}: modo só a pergunta: mande apenas resposta_pergunta`];
     }
     if (item.resposta_pergunta == null) erro('modo só a pergunta: falta resposta_pergunta');
@@ -127,12 +155,20 @@ export function validarItem(item: unknown, pendente: Pendente | undefined): stri
     if (fora.alvo === 'questao') {
       if (pendente.liberada === 'questao') erro('questão liberada pelo dono: não aceita fora_do_estudo');
       if (item.comentario != null) erro('fora_do_estudo.alvo "questao" não leva comentario: ou é estudo, ou não é');
+      if (item.separacao != null) erro('fora_do_estudo.alvo "questao" não leva separacao');
       return e;
     }
     if (fora.alvo === 'pergunta' && !ehTexto(pendente.pergunta)) erro('fora_do_estudo.alvo "pergunta", mas a questão não tem pergunta');
     if (e.length) return e;
   }
   const perguntaFora = ehObjeto(fora) && fora.alvo === 'pergunta';
+
+  // Escrita num campo só: as letras e a resposta informada são as da questão já separada.
+  if (item.separacao != null) {
+    const ruins = errosDaSeparacao(item.separacao, pendente);
+    if (ruins.length) return ruins.map((m) => `${id}: ${m}`);
+    pendente = comSeparacao(pendente, item.separacao as SeparacaoMonitor);
+  } else if (precisaSeparar(pendente)) return [`${id}: falta separacao (a questão veio num texto só, sem alternativas)`];
 
   const c = item.comentario;
   if (!ehObjeto(c)) return [`${id}: falta comentario`];
@@ -147,8 +183,10 @@ export function validarItem(item: unknown, pendente: Pendente | undefined): stri
   if (!ehObjeto(ro)) erro('falta resposta_oficial');
   else {
     if (!(ro.confere === true || ro.confere === false || ro.confere === 'duvida')) erro('resposta_oficial.confere deve ser true, false ou "duvida"');
-    if (ro.confere !== 'duvida' && !letras.includes(String(ro.letra))) erro(`resposta_oficial.letra "${String(ro.letra)}" não é uma alternativa da questão`);
+    if (ro.confere !== 'duvida' && !letras.length) erro('o texto não traz alternativas: resposta_oficial.confere deve ser "duvida"');
+    else if (ro.confere !== 'duvida' && !letras.includes(String(ro.letra))) erro(`resposta_oficial.letra "${String(ro.letra)}" não é uma alternativa da questão`);
     if (ro.confere === false && !ehTexto(ro.observacao)) erro('quando a resposta não confere, explique em resposta_oficial.observacao');
+    if (ro.confere === false && semGabarito(pendente)) erro('a pessoa não informou a resposta certa: use confere true com a letra que você encontrou, ou "duvida"');
   }
 
   const alts = Array.isArray(c.alternativas) ? c.alternativas : [];

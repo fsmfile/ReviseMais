@@ -6,6 +6,8 @@
 // o que estava pendente. Item inválido (sem fonte, letra inexistente...) é recusado e vai para monitor/rejeitados/.
 // Liberadas pelo dono (revisoes.ts): a questão liberada grava como sempre e fecha a revisão na mesma instrução; a pergunta
 // liberada (modo só a pergunta) grava só a resposta no comentário que já existe, sem mexer no caderno, e também fecha a revisão.
+// Questão escrita num campo só (separacao.ts): as partes que o agente separou são conferidas contra o texto da pessoa e gravadas
+// na mesma instrução do comentário. Se ela mudou o texto durante a rodada, nada é gravado e a questão volta para a fila.
 // O que está liberado vem do BANCO, lido uma vez por execução, por cima do que o lote diz: um arquivo antigo (exportado antes da
 // liberação, ou deixado para trás por uma falha no meio) não nega de novo nem grava sem fechar a revisão.
 // O --simular não lê nem grava nada no banco (valida só pelo lote).
@@ -17,6 +19,7 @@ import { cargaDoAviso, type QuestaoComentada } from './aviso.ts';
 import { chaveTexto, textoDaMarca, type ItemSaida, type Pendente } from './esquema.ts';
 import { linhaDaMarca, type Marca } from './marcas.ts';
 import { lerLiberadas, prepararItem, sqlAtender, sqlDaGravacao, sqlResponderPergunta } from './revisoes.ts';
+import { mesmoTexto, sqlDoComentario } from './separacao.ts';
 
 // web-push é CommonJS: o require evita o problema de importação padrão no vite-node.
 const webpush = createRequire(import.meta.url)('web-push') as typeof import('web-push');
@@ -117,13 +120,13 @@ for (const arquivo of arquivos) {
       const feita = await sql<{ id: string }>(
         sqlDaGravacao(
           `update public.questoes set status = 'nao_comentada', comentario_monitor = null, comentada_em = now(), atualizada_em = now()
-           where id = ${lit(q.id)} and user_id = ${lit(lote.user_id)} and status = 'pendente' returning id`,
+           where id = ${lit(q.id)} and user_id = ${lit(lote.user_id)} and status = 'pendente'${mesmoTexto(q)} returning id`,
           q,
           marca,
         ),
       );
       if (!feita.length) {
-        console.error(`${q.id}: já não está pendente. Pulando.`);
+        console.error(`${q.id}: já não está pendente, ou a pessoa mudou a questão. Pulando.`);
         continue;
       }
       console.log(linhaDaMarca(marca));
@@ -133,13 +136,12 @@ for (const arquivo of arquivos) {
     }
     // Pergunta que não é estudo: o comentário sai normal, sem resposta; o app mostra um texto fixo.
     const comentario = fora?.alvo === 'pergunta' ? { ...item.comentario, pergunta_fora_do_estudo: true } : item.comentario;
-    // Só grava se ainda estiver pendente (a pessoa pode ter apagado ou outro lote já ter comentado).
-    const update = `update public.questoes set comentario_monitor = ${lit(comentario)}::jsonb, status = 'comentada', comentada_em = now(), atualizada_em = now()
-       where id = ${lit(q.id)} and user_id = ${lit(lote.user_id)} and status = 'pendente' returning id`;
+    // Só grava se ainda estiver pendente e com o mesmo texto (a pessoa pode ter apagado ou editado, ou outro lote já ter comentado).
+    const update = sqlDoComentario({ q, user_id: lote.user_id, comentario: comentario!, separacao: item.separacao });
     // Questão liberada pelo dono: a mesma gravação (e a marca da pergunta, se houver) fecha a revisão na mesma instrução.
     const feito = await sql<{ id: string }>(sqlDaGravacao(update, q, marca));
     if (!feito.length) {
-      console.error(`${q.id}: já não está pendente. Pulando.`);
+      console.error(`${q.id}: já não está pendente, ou a pessoa mudou a questão. Pulando.`);
       continue;
     }
     if (marca) {

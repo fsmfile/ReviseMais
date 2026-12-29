@@ -20,6 +20,7 @@ export const COLUNAS_DO_LOTE = [
   'formato',
   'enunciado',
   'alternativas',
+  'texto_livre',
   'marcada',
   'gabarito',
   'comentario',
@@ -37,6 +38,7 @@ export interface QuestaoDoLote {
   formato: string;
   enunciado: string;
   alternativas: unknown;
+  texto_livre: string | null;
   marcada: string | null;
   gabarito: string;
   comentario: string;

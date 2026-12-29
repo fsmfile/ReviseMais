@@ -38,6 +38,7 @@ const questao = (id: string, extra: Partial<QuestaoDoLote> = {}): QuestaoDoLote 
   prova: null,
   formato: 'multipla',
   enunciado: 'Enunciado',
+  texto_livre: null,
   alternativas: [{ letra: 'A', texto: 'x' }],
   marcada: null,
   gabarito: 'A',
