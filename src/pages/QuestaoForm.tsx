@@ -8,6 +8,7 @@ import { salvarQuestao, useQuestoes } from '../lib/questoesStore';
 import { LIMITE_ATALHO, LIMITE_COLADA } from '../lib/colarQuestao';
 import { herdarDaUltima, interpretar, lerRascunhoGuardado, montarQuestao, rascunhoDe, rascunhoVazio, SEM_RESPOSTA, valeGuardar, validarRascunho, type Rascunho } from '../lib/rascunhoQuestao';
 import { porAlternativa } from '../lib/textoLivre';
+import { BarraCronometro } from './Estudar';
 
 const chaveRascunho = (id?: string) => `revisemais:rascunho-questao:${id ?? 'nova'}`;
 function lerRascunho(id: string | undefined, inicial: Rascunho | null): Rascunho | null {
@@ -174,6 +175,7 @@ function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | n
 
   return (
     <div className="pagina-questoes pagina-form">
+      <BarraCronometro naPagina />
       <p>
         <a href={id ? href({ tela: 'questao', id }) : href({ tela: 'questoes' })}>← Voltar</a>
       </p>

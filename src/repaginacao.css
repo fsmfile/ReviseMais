@@ -78,6 +78,9 @@ button.fantasma:hover, .botao.fantasma:hover { background: var(--superficie-2); 
 .barra-item.central:has(.icone-svg) .barra-central:not(:has(path[d^='M8 5'])) .icone-svg { fill: none; }
 .botao-estudar .icone-svg { fill: currentColor; }
 .estreita .barra-cronometro { bottom: calc(var(--barra-inferior) + 12px + env(safe-area-inset-bottom)); }
+.barra-cronometro.na-pagina { position: static; max-width: none; margin: 0 0 0.8rem; box-shadow: none; }
+/* Escrevendo uma questão: o menu de baixo sai da frente (com o teclado aberto, sobra pouca tela). */
+.estreita:has(.pagina-form :is(textarea, input):focus) .barra-inferior { display: none; }
 .estreita .navega-secoes { bottom: calc(var(--barra-inferior) + 5rem + env(safe-area-inset-bottom)); }
 .estreita .toast { bottom: calc(var(--barra-inferior) + 1rem + env(safe-area-inset-bottom)); }
 .menu-fundo { z-index: 70; }

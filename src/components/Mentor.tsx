@@ -109,7 +109,8 @@ interface Retorno {
   ctx: Contexto;
 }
 
-export function Mentor() {
+/** `quieto`: a pessoa está cadastrando uma questão; o recado espera ela sair da tela para não cobrir os campos. */
+export function Mentor({ quieto = false }: { quieto?: boolean }) {
   const config = useConfigMentor();
   const eco = useEco();
   const { dados } = useDados();
@@ -119,6 +120,9 @@ export function Mentor() {
   const [recado, setRecado] = useState<Recado | null>(null);
   const base = useRef({ dados, cat });
   base.current = { dados, cat };
+  const esperando = useRef(quieto);
+  esperando.current = quieto;
+  const conferirPausa = useRef<(() => void) | null>(null);
   const nivel = nivelEfetivo(eco, config.nivel) || null;
 
   // Modo integrado: presença e resumo para o Advogando (mesmo com o cobrador desligado).
@@ -151,10 +155,17 @@ export function Mentor() {
 
   useEffect(() => {
     // Recado que pede ação (continuar o cronômetro) fica até a pessoa responder; os outros somem sozinhos.
-    if (!recado || recado.continuar) return;
+    if (!recado || recado.continuar || quieto) return;
     const id = setTimeout(() => setRecado(null), 15000);
     return () => clearTimeout(id);
-  }, [recado]);
+  }, [recado, quieto]);
+
+  // Saiu do cadastro: se a pausa ficou longa enquanto isso, fala agora, sem esperar a próxima conferência.
+  const estavaQuieto = useRef(quieto);
+  useEffect(() => {
+    if (estavaQuieto.current && !quieto) conferirPausa.current?.();
+    estavaQuieto.current = quieto;
+  }, [quieto]);
 
   const contexto = useCallback((c: EstadoCronometro | null, extra: Contexto = {}) => comMesa(montarContexto(c, base.current.dados, base.current.cat, extra), lerEco()), []);
 
@@ -218,6 +229,7 @@ export function Mentor() {
     };
 
     const verificarPausa = async () => {
+      if (esperando.current) return;
       const c = cronometro.estado();
       if (!pausaDeDescanso(c)) return;
       // Pausado porque foi atender no Advogando: é estudo, não se cobra.
@@ -289,11 +301,13 @@ export function Mentor() {
     };
 
     document.addEventListener('visibilitychange', aoMudar);
+    conferirPausa.current = () => void verificarPausa();
     // O celular pode fechar a página enquanto a pessoa está fora: confere ao abrir.
     void aoVoltar();
     const relogio = setInterval(() => document.visibilityState === 'visible' && void verificarPausa(), 30000);
     return () => {
       document.removeEventListener('visibilitychange', aoMudar);
+      conferirPausa.current = null;
       clearInterval(relogio);
       cancelarAvisos();
       cancelarChamado();
@@ -331,7 +345,7 @@ export function Mentor() {
 
   return (
     <>
-      {recado && perfil && (
+      {recado && perfil && !quieto && (
         <div className="recado-mentor" role="status">
           <Fala papel={papel} expressao={recado.situacao ? expressaoDoMentor(recado.situacao, nivel as Nivel) : 'neutro'}>
             {recado.texto}

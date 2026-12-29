@@ -145,6 +145,8 @@ function Estrutura({ email, aviso, aoTrocarRota }: { email?: string; aviso?: str
     if (rota !== rotaInicial.current) aoTrocarRota();
   }, [rota, aoTrocarRota]);
   const larga = useTelaLarga();
+  // Cadastrar ou editar questão: nada fica por cima dos campos (o cronômetro vai para o alto da página e o Mentor espera).
+  const cadastrando = rota.tela === 'questao-nova' || rota.tela === 'questao-editar';
   const { dados, carregando, acoes, executar } = useDados();
   // Concurso encerrado sai das abas (fica em Concursos encerrados).
   const planos = planosAtivos(dados.planos);
@@ -329,8 +331,8 @@ function Estrutura({ email, aviso, aoTrocarRota }: { email?: string; aviso?: str
           </footer>
         )}
       </div>
-      {rota.tela !== 'estudar' && <BarraCronometro />}
-      <Mentor />
+      {rota.tela !== 'estudar' && !cadastrando && <BarraCronometro />}
+      <Mentor quieto={cadastrando} />
       {!larga && (
         <nav className="barra-inferior" aria-label="Principal">
           <LinkBarra item={PRINCIPAIS[0]} rotulo="Hoje" rota={rota} contador={pendHoje} />

@@ -530,13 +530,13 @@ export function Estudar({ assuntoId }: { assuntoId?: string }) {
   );
 }
 
-/** Barra fixa no rodapé enquanto há cronômetro ativo (em qualquer tela). */
-export function BarraCronometro() {
+/** Barra fixa no rodapé enquanto há cronômetro ativo (em qualquer tela). `naPagina`: uma linha que rola com a página, sem cobrir nada. */
+export function BarraCronometro({ naPagina }: { naPagina?: boolean }) {
   const estado = useCronometro();
   const seg = useDecorrido(estado);
   if (!estado) return null;
   return (
-    <div className="barra-cronometro" role="status">
+    <div className={`barra-cronometro ${naPagina ? 'na-pagina' : ''}`} role="status">
       <a href={href({ tela: 'estudar' })} className="barra-crono-info">
         <span className={`ponto-vivo ${estado.rodandoDesde ? '' : 'pausado'}`} />
         <strong>{relogio(seg)}</strong>
