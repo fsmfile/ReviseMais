@@ -55,6 +55,8 @@ function valorDoRotulo(rotulo: Rotulo, s: string, multi: boolean, ultimo: boolea
 export interface ColadaLida {
   rascunho: Partial<Rascunho>;
   avisos: string[];
+  /** Cada alternativa como veio, com as quebras de linha (textoLivre.ts procura aqui uma letra mal lida). */
+  trechos: string[];
 }
 
 interface Marca {
@@ -64,14 +66,14 @@ interface Marca {
   fraca: boolean;
 }
 
-/** Onde podem começar as alternativas: "A)", "(A)", "A.", "A -", a letra sozinha na linha e, no texto corrido, "A)" e "A." / "A -". */
+/** Onde podem começar as alternativas: "A)", "(A)", "A.", "A:", "A -", a letra sozinha na linha e, no texto corrido, "A)" e "A." / "A -". */
 function marcas(t: string): Marca[] {
   const mapa = new Map<number, Marca>();
   const pôr = (m: Marca) => {
     const o = mapa.get(m.ini);
     if (!o || (o.fraca && !m.fraca)) mapa.set(m.ini, m);
   };
-  for (const m of t.matchAll(/^(?:\(([A-Ea-e])\)|([A-Ea-e])(?:\)|\.|[ ]?[-–—]))[ ]*(?=\S)/gm))
+  for (const m of t.matchAll(/^(?:\(([A-Ea-e])\)|([A-Ea-e])(?:\)|\.|:|[ ]?[-–—]))[ ]*(?=\S)/gm))
     pôr({ letra: (m[1] ?? m[2]).toUpperCase(), ini: m.index!, fim: m.index! + m[0].length, fraca: false });
   for (const m of t.matchAll(/^\(?([A-Ea-e])\)?\.?[ ]*$\n?/gm))
     pôr({ letra: m[1].toUpperCase(), ini: m.index!, fim: m.index! + m[0].length, fraca: false });
@@ -102,14 +104,20 @@ function melhorCadeia(t: string): Marca[] {
   return melhor;
 }
 
-const RX_GABARITO = /(?<![\p{L}\d])(?:gabarito|gab|resposta\s+correta|resposta|alternativa\s+correta|resp)\s*(?:[:.]|\s+é(?:\s+a)?(?![\p{L}\d]))\s*\(?\s*(certo|errado|[A-E])(?![\p{L}\d])\)?/giu;
+const RX_GABARITO = /(?<![\p{L}\d])(gabarito|gab|resposta\s+correta|resposta|alternativa\s+correta|resp)\s*(?:[:.]|\s+é(?:\s+a)?(?![\p{L}\d]))\s*\(?\s*(certo|errado|[A-E])(?![\p{L}\d])\)?/giu;
 
 /** Procura "Gabarito: C" e parecidos. Devolve a resposta (letra ou palavra) e o texto sem essa parte. */
 function tirarGabarito(t: string): { resposta: string; texto: string } {
   let ultimo: { ini: number; fim: number; valor: string } | null = null;
   for (const m of t.matchAll(RX_GABARITO)) {
-    const valor = m[1];
+    const valor = m[2];
     const fim = m.index! + m[0].length;
+    if (m[0].slice(m[1].length).includes('\n')) {
+      // "Assinale a alternativa correta.\nA) ...": a letra da linha de baixo é a primeira alternativa, não a resposta.
+      // Na linha de baixo, só vale para um rótulo que abre a própria linha ("Gabarito:") e com a letra sozinha.
+      const abreALinha = /(?:^|\n)[ ]*$/.test(t.slice(0, m.index!));
+      if (/correta/i.test(m[1]) || !abreALinha || m[0].endsWith(')') || !/^[ ]*(?:\n|$)/.test(t.slice(fim))) continue;
+    }
     if (valor.length === 1) {
       const cauda = t.slice(fim);
       // "resposta: a prescrição..." não é gabarito: letra minúscula só vale sozinha no fim da linha.
@@ -222,13 +230,14 @@ export function lerColada(bruto: string): ColadaLida {
 
   // 3) Alternativas.
   const cadeia = melhorCadeia(t);
+  const trechos = cadeia.map((c, k) => t.slice(c.fim, k + 1 < cadeia.length ? cadeia[k + 1].ini : t.length));
   const saida: Partial<Rascunho> = {};
   if (meta.banca) saida.banca = meta.banca;
   if (meta.prova) saida.prova = meta.prova;
   if (meta.materia) saida.materia = meta.materia;
   const gab = g.resposta;
   if (cadeia.length >= 2) {
-    const alts = cadeia.map((c, k) => t.slice(c.fim, k + 1 < cadeia.length ? cadeia[k + 1].ini : t.length).replace(/\s*\n\s*/g, ' ').trim());
+    const alts = trechos.map((x) => x.replace(/\s*\n\s*/g, ' ').trim());
     const enun = t.slice(0, cadeia[0].ini).trim();
     if (enun) saida.enunciado = enun;
     saida.formato = 'multipla';
@@ -252,7 +261,7 @@ export function lerColada(bruto: string): ColadaLida {
       avisos.push('Não achei alternativas neste texto: o que você colou ficou no enunciado.');
     }
   }
-  return { rascunho: saida, avisos };
+  return { rascunho: saida, avisos, trechos };
 }
 
 /** O Rascunho parcial que o texto colado descreve. */

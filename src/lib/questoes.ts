@@ -67,6 +67,8 @@ export interface Questao {
   formato: Formato;
   enunciado: string;
   alternativas: Alternativa[];
+  /** A questão como a pessoa escreveu, inteira (0013). O Monitor nunca muda. Nula ou ausente nas questões de antes. */
+  texto_livre?: string | null;
   marcada: string | null;
   gabarito: string;
   comentario: string;
@@ -90,6 +92,9 @@ export interface Aprendizado {
   origem: 'voce' | 'monitor';
   criado_em: string;
 }
+
+/** O app não reconheceu as partes: o enunciado guarda o texto inteiro até o Monitor separar. */
+export const aguardaSeparacao = (q: Pick<Questao, 'texto_livre' | 'alternativas'>): boolean => !!q.texto_livre?.trim() && !q.alternativas.length;
 
 export const LETRAS = ['A', 'B', 'C', 'D', 'E'] as const;
 export const CERTO_ERRADO: Alternativa[] = [
