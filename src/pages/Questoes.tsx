@@ -62,6 +62,7 @@ export function PedirRevisao({ id, alvo, texto, classe = '' }: { id: string; alv
 
 export function ResultadoMarcado({ q }: { q: Pick<Questao, 'marcada' | 'gabarito'> }) {
   const a = acertou(q);
+  if (!q.gabarito) return <span className="suave pequeno">{q.marcada ? `Você marcou ${q.marcada} · resposta certa ainda não informada` : 'Resposta certa ainda não informada'}</span>;
   if (a === null) return <span className="suave pequeno">Resposta certa: {q.gabarito}</span>;
   return a ? <span className="qst-acertou">Você acertou ({q.gabarito})</span> : <span className="qst-errou">Você marcou {q.marcada} · certa: {q.gabarito}</span>;
 }

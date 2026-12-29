@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { href, ir } from '../lib/rota';
-import { AVISO_IA, DO_MONITOR, acertou, estadoDe, lerComentarioMonitor, NOME_MONITOR, NOME_MONITOR_CAP, type ComentarioMonitor, type Questao as TQuestao, type RespostaPergunta } from '../lib/questoes';
+import { AVISO_IA, DO_MONITOR, aguardaSeparacao, estadoDe, lerComentarioMonitor, NOME_MONITOR, NOME_MONITOR_CAP, type ComentarioMonitor, type Questao as TQuestao, type RespostaPergunta } from '../lib/questoes';
 import { excluirQuestao, marcarLida, useQuestoes } from '../lib/questoesStore';
 import { perguntaLiberada, perguntaNegada, situacaoDaQuestao, ultimaRevisao, type AlvoRevisao, type PedidoRevisao, type SituacaoDaQuestao } from '../lib/pedidosRevisao';
 import { Fala } from '../components/Fala';
@@ -84,6 +84,9 @@ export function Questao({ id }: { id: string }) {
       <section className="cartao">
         <h2>Questão</h2>
         <p className="qst-enunciado">{q.enunciado}</p>
+        {q.status === 'pendente' && aguardaSeparacao(q) && (
+          <p className="qst-previa">{NOME_MONITOR_CAP} vai separar o enunciado e as alternativas quando comentar.</p>
+        )}
         <ul className="qst-alternativas">
           {q.alternativas.map((a) => {
             const certa = a.letra === q.gabarito;
@@ -103,7 +106,13 @@ export function Questao({ id }: { id: string }) {
         <p>
           <ResultadoMarcado q={q} />
         </p>
-        {acertou(q) === null && <p className="suave pequeno">Você não disse o que marcou.</p>}
+        {!q.marcada && <p className="suave pequeno">Você não disse o que marcou.</p>}
+        {q.texto_livre && q.texto_livre.trim() !== q.enunciado.trim() && (
+          <details className="qst-original">
+            <summary>Ver o texto que você escreveu</summary>
+            <p className="qst-texto">{q.texto_livre}</p>
+          </details>
+        )}
       </section>
 
       <section className="cartao">
@@ -212,7 +221,12 @@ function ComentarioDoMonitor({ c, q }: { c: ComentarioMonitor; q: TQuestao }) {
       </header>
 
       <div className={`qst-conferencia ${ro.confere === true ? 'ok' : ro.confere === false ? 'diferente' : 'duvida'}`}>
-        {ro.confere === true && (
+        {ro.confere === true && c.gabarito_do_monitor && (
+          <p>
+            <strong>Você não informou a resposta certa.</strong> {NOME_MONITOR_CAP} encontrou {ro.letra}.
+          </p>
+        )}
+        {ro.confere === true && !c.gabarito_do_monitor && (
           <p>
             <strong>A resposta certa confere com as fontes</strong>
             {ro.letra && <> ({ro.letra})</>}.

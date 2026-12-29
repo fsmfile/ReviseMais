@@ -44,6 +44,8 @@ export interface ComentarioMonitor {
   resposta_pergunta?: RespostaPergunta;
   /** A pergunta da pessoa não era sobre estudo: o Monitor não respondeu e o app mostra um texto fixo. */
   pergunta_fora_do_estudo?: true;
+  /** A pessoa não informou a resposta certa: a que está em `questoes.gabarito` foi o Monitor que encontrou (posto pelo aplicar). */
+  gabarito_do_monitor?: true;
 }
 
 export interface RespostaPergunta {
@@ -105,8 +107,8 @@ export const CERTO_ERRADO: Alternativa[] = [
 /** As 14 colunas que a pessoa pode gravar (o banco recusa as outras desde a 0012, inclusive o protocolo). Quem monta: rascunhoQuestao.ts. */
 export type DadosQuestao = Omit<Questao, 'id' | 'protocolo' | 'status' | 'comentario_monitor' | 'comentada_em' | 'lida_em' | 'criada_em' | 'atualizada_em'>;
 
-/** Quando a pessoa não diz o que marcou, não dá para dizer que acertou. */
-export const acertou = (q: Pick<Questao, 'marcada' | 'gabarito'>): boolean | null => (q.marcada ? q.marcada === q.gabarito : null);
+/** Sem o que a pessoa marcou, ou sem a resposta certa, não dá para dizer que acertou nem que errou. */
+export const acertou = (q: Pick<Questao, 'marcada' | 'gabarito'>): boolean | null => (q.marcada && q.gabarito ? q.marcada === q.gabarito : null);
 
 export type EstadoQuestao = 'aguardando' | 'nova' | 'lida' | 'nao_comentada';
 export function estadoDe(q: Pick<Questao, 'status' | 'lida_em'>): EstadoQuestao {
@@ -177,6 +179,7 @@ export function lerComentarioMonitor(bruto: unknown): ComentarioMonitor | null {
     ...(duvida ? { duvida } : {}),
     ...(resposta_pergunta ? { resposta_pergunta } : {}),
     ...(b.pergunta_fora_do_estudo === true ? { pergunta_fora_do_estudo: true as const } : {}),
+    ...(b.gabarito_do_monitor === true ? { gabarito_do_monitor: true as const } : {}),
   };
 }
 

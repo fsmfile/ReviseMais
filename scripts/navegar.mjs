@@ -332,10 +332,16 @@ function questoesExemplo() {
   const q9 = { ...q6, id: 'q9', protocolo: 'EM-2P9DM', criada_em: t(5), pergunta: 'Você é uma pessoa ou um robô?' };
   const q10 = { ...q2, id: 'q10', protocolo: 'EM-Q4W7Z', materia: 'Direito Civil', criada_em: t(6), atualizada_em: t(0), marcada: 'B', gabarito: 'B',
     enunciado: 'Meu vizinho faz barulho toda noite até as 2h. O que o Código Civil diz sobre o uso anormal da propriedade?', alternativas: alts('Nada.', 'O vizinho prejudicado pode fazer cessar as interferências (art. 1.277).', 'Só a polícia resolve.'), comentario: 'Direito de vizinhança.' };
+  // Escrita num campo só: q11 espera o Monitor separar; q12 já foi separada por ele, que também encontrou a resposta certa.
+  const solto = 'Qual é o prazo para impetrar mandado de segurança?\n30 djas\n120 djas\n180 djas';
+  const q11 = { ...q2, id: 'q11', protocolo: 'EM-S3P4R', criada_em: t(9), atualizada_em: t(9), marcada: 'A', gabarito: '', enunciado: solto, alternativas: [], texto_livre: solto };
+  const q12 = { ...q1, id: 'q12', protocolo: 'EM-T3XT0', criada_em: t(10), lida_em: t(1), marcada: null, gabarito: 'B', enunciado: 'Qual é o prazo para impetrar mandado de segurança?',
+    alternativas: alts('30 dias', '120 dias', '180 dias'), texto_livre: solto, pergunta: '',
+    comentario_monitor: { ...q1.comentario_monitor, resposta_oficial: { letra: 'B', confere: true }, gabarito_do_monitor: true, resposta_pergunta: undefined, alternativas: [] } };
   const rev = (id, questao_id, alvo, situacao, dias, extra = {}) => ({ id, questao_id, alvo, situacao, pedida_em: t(dias), recado: null, atendida_em: null, ...extra });
   const a = (id, materia, texto, fonte, origem, questoes) => ({ id, materia, assunto_id: null, texto, fonte, origem, questoes, criado_em: t(1) });
   return {
-    questoes: [q2, q10, q5, q7, q6, q4, q1, q8, q9, q3],
+    questoes: [q2, q10, q5, q7, q6, q4, q1, q8, q9, q3, q11, q12],
     revisoes: [
       rev('rv1', 'q7', 'questao', 'pedida', 1),
       rev('rv2', 'q8', 'questao', 'mantida', 3, { recado: 'Isto é sobre um restaurante, não sobre o que cai na prova. Cadastre aqui as questões dos seus simulados.' }),
@@ -366,6 +372,8 @@ const TELAS = [
   ['questoes', '#/questoes'],
   ['caderno', '#/caderno'],
   ['questao-nova', '#/questao-nova'],
+  ['questao-separar', '#/questao/q11'],
+  ['questao-separada', '#/questao/q12'],
   ['questao-pendente', '#/questao/q2'],
   ['questao-monitor', '#/questao/q1'],
   ['questao-divergente', '#/questao/q3'],

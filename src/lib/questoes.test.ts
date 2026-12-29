@@ -14,6 +14,19 @@ describe('acertou', () => {
     expect(acertou({ marcada: 'C', gabarito: 'C' })).toBe(true);
     expect(acertou({ marcada: 'B', gabarito: 'C' })).toBe(false);
   });
+  it('sem a resposta certa, também não dá para dizer que errou', () => {
+    expect(acertou({ marcada: 'A', gabarito: '' })).toBeNull();
+    expect(acertou({ marcada: null, gabarito: '' })).toBeNull();
+  });
+});
+
+describe('resposta certa encontrada pelo Monitor', () => {
+  const comentario = (extra: object) => lerComentarioMonitor({ versao: 1, resposta_oficial: { letra: 'B', confere: true }, fontes: [{ referencia: 'CP, art. 1º' }], ...extra });
+  it('só vale quando é true de verdade', () => {
+    expect(comentario({ gabarito_do_monitor: true })!.gabarito_do_monitor).toBe(true);
+    expect(comentario({ gabarito_do_monitor: 'sim' })).not.toHaveProperty('gabarito_do_monitor');
+    expect(comentario({})).not.toHaveProperty('gabarito_do_monitor');
+  });
 });
 
 describe('estado da questão', () => {

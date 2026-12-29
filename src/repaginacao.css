@@ -268,6 +268,8 @@ button.fantasma:hover, .botao.fantasma:hover { background: var(--superficie-2); 
 .qst-previa p { margin: 0; }
 .qst-previa p.qst-enunciado { margin-bottom: 0.6rem; }
 .qst-previa .link { min-height: 44px; }
+.pagina-questao p.qst-previa { margin: 0 0 0.8rem; }
+.qst-original summary { cursor: pointer; font-weight: 600; min-height: 24px; padding: 10px 0; }
 .colar-ajuda { margin-top: 10px; }
 .colar-ajuda details { margin-top: 6px; }
 .colar-ajuda summary { cursor: pointer; font-weight: 600; padding: 10px 0; min-height: 20px; }
