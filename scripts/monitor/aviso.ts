@@ -2,6 +2,9 @@
 // O service worker (public/sw-avisos.js) monta o ícone a partir de `papel` e `expressao`.
 import { expressaoDoMonitor, NOME_DO_PAPEL } from '../../src/lib/mascote/expressoes.ts';
 
+/** Um envio de aviso não espera mais que isto (o web-push derruba a conexão). */
+export const LIMITE_AVISO_MS = 15_000;
+
 export interface QuestaoComentada {
   id: string;
   materia: string;

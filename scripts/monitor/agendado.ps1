@@ -49,7 +49,15 @@ $avisosLog = Join-Path $logs ('{0:yyyy-MM-dd}_avisos.log' -f (Get-Date))
 if ($codigo -ne 0 -or $saida -match 'DESISTIU') {
   "=== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') checagem (codigo $codigo)`r`n$saida" | Out-File -Encoding utf8 -Append $avisosLog
 }
-if (-not $novos.Count) { exit 0 }
+if (-not $novos.Count) {
+  # Um aplicar que parou no meio deixa uma marca em monitor/aplicando/: termina de gravar e de avisar, sem chamar o Claude.
+  if ($codigo -eq 0 -and (Test-Path (Join-Path $projeto 'monitor\aplicando\*'))) {
+    $s = & $node scripts/monitor/com-limite.mjs $LIMITE_APLICAR $node scripts/monitor/rodar.mjs aplicar --retomar 2>&1 | ForEach-Object { "$_" } | Out-String
+    $c = $LASTEXITCODE
+    if ("$s".Trim()) { "=== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') aplicar --retomar (codigo $c)`r`n$s" | Out-File -Encoding utf8 -Append $avisosLog }
+  }
+  exit 0
+}
 
 # 2. Rodada com o Claude, só com os lotes novos
 $log = Join-Path $logs ('{0:yyyy-MM-dd_HHmm}.log' -f (Get-Date))
@@ -95,6 +103,9 @@ function Aplicar([string[]]$extra) {
   if ($c -eq 124) {
     "=== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') aplicar --todos $($extra -join ' ') passou do limite de $LIMITE_APLICAR s e foi encerrado; veja $log" | Out-File -Encoding utf8 -Append $avisosLog
   }
+  # Arquivo estragado, que parou no meio ou pessoa sem aviso: vai também para o arquivo de avisos.
+  $problemas = @(($s -split "`r?`n") | Where-Object { $_ -match '^AVISO aplicar:' })
+  if ($problemas.Count) { "=== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') aplicar --todos`r`n$($problemas -join "`r`n")" | Out-File -Encoding utf8 -Append $avisosLog }
   return $s
 }
 

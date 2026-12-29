@@ -61,15 +61,27 @@ export function comSeparacao<T extends Pendente>(q: T, s?: SeparacaoMonitor): T 
 export const semEdicao = (q: Pendente): string =>
   (q.atualizada_em ? ` and atualizada_em = ${lit(q.atualizada_em)}` : '') + (q.texto_livre == null ? '' : ` and texto_livre = ${lit(q.texto_livre)}`);
 
-/**
- * O update que comenta a questão (`q` como veio no lote), com a separação e a resposta certa encontrada, se for o caso.
- * Só casa com a questão ainda pendente e sem edição desde o lote. Nunca atribui `texto_livre`. Termina em `returning id`.
- */
-export function sqlDoComentario({ q, user_id, comentario, separacao: s }: { q: Pendente; user_id: string; comentario: Record<string, unknown>; separacao?: SeparacaoMonitor }): string {
+interface AComentar {
+  q: Pendente;
+  comentario: Record<string, unknown>;
+  separacao?: SeparacaoMonitor;
+}
+
+/** O que vai para `comentario_monitor`, e a resposta certa que o Monitor encontrou quando a pessoa não informou. */
+export function comentarioAGravar({ q, comentario, separacao: s }: AComentar): { comentario: Record<string, unknown>; encontrou?: string } {
   // Quem diz que a resposta foi encontrada pelo Monitor é esta função, não o agente.
   const { gabarito_do_monitor: _, ...c } = comentario;
   const ro = c.resposta_oficial as { letra?: string; confere?: unknown } | undefined;
   const encontrou = semGabarito(comSeparacao(q, s)) && ro?.confere === true ? ro.letra : undefined;
+  return { comentario: encontrou ? { ...c, gabarito_do_monitor: true } : c, encontrou };
+}
+
+/**
+ * O update que comenta a questão (`q` como veio no lote), com a separação e a resposta certa encontrada, se for o caso.
+ * Só casa com a questão ainda pendente e sem edição desde o lote. Nunca atribui `texto_livre`. Termina em `returning id`.
+ */
+export function sqlDoComentario({ q, user_id, comentario, separacao: s }: AComentar & { user_id: string }): string {
+  const { comentario: gravado, encontrou } = comentarioAGravar({ q, comentario, separacao: s });
   const mudancas = [
     ...(s
       ? [
@@ -81,7 +93,7 @@ export function sqlDoComentario({ q, user_id, comentario, separacao: s }: { q: P
         ]
       : []),
     ...(encontrou ? [`gabarito = ${lit(encontrou)}`] : []),
-    `comentario_monitor = ${lit(encontrou ? { ...c, gabarito_do_monitor: true } : c)}::jsonb`,
+    `comentario_monitor = ${lit(gravado)}::jsonb`,
     `status = 'comentada'`,
     `comentada_em = now()`,
     `atualizada_em = now()`,
