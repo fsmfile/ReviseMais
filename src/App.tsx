@@ -209,7 +209,7 @@ function Estrutura({ email, aviso, aoTrocarRota }: { email?: string; aviso?: str
     </a>
   );
   const sair = supabase ? (
-    <button className="link-menu" onClick={() => supabase!.auth.signOut()}>
+    <button className="link-menu" onClick={() => supabase!.auth.signOut({ scope: 'local' })}>
       <Icone nome="sair" tamanho={18} />
       <span>Sair</span>
     </button>
