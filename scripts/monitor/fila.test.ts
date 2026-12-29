@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carimbo, opcoesDaRodada, PADRAO_MONITOR, pessoasOciosas, registrarTentativas, separarPorTentativa } from './fila';
+import { carimbo, opcoesDaRodada, PADRAO_MONITOR, pessoasOciosas, registrarTentativas, semAsEditadas, separarPorTentativa } from './fila';
 import { regrasDoMonitor } from './regras';
 
 const agora = new Date('2026-11-18T15:00:00Z');
@@ -35,6 +35,11 @@ describe('tentativas (não gastar tokens repetindo uma rodada que falhou)', () =
       agora,
     );
     expect(r).toEqual({ vai: ['nova', 'antiga'], espera: ['recente'], desistiu: ['esgotada'] });
+  });
+  it('questão editada depois da tentativa é outra questão: a contagem recomeça', () => {
+    const t = { editada: { n: 3, ultima: min(40) }, parada: { n: 1, ultima: min(40) }, 'já sumiu': { n: 1, ultima: min(40) } };
+    const esperando = [{ id: 'editada', atualizada_em: min(25) }, { id: 'parada', atualizada_em: min(90) }];
+    expect(semAsEditadas(t, esperando)).toEqual({ parada: t.parada, 'já sumiu': t['já sumiu'] });
   });
   it('soma uma tentativa nas enviadas e esquece as que já não estão pendentes', () => {
     const t = registrarTentativas({ antiga: { n: 1, ultima: min(90) }, comentada: { n: 1, ultima: min(90) } }, ['antiga', 'nova'], ['antiga', 'nova'], agora);

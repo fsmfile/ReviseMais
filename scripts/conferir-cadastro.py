@@ -146,6 +146,28 @@ def cenario_recado(browser):
         ctx.close()
 
 
+def cenario_compartilhar(browser):
+    print('[compartilhar] trocar pelo texto novo nao leva nada da questao anterior')
+    ctx, page = abrir(browser, 390, 844, False)
+    try:
+        page.locator('#questao-texto').fill('Questao antiga?\na) um\nb) dois\nc) tres\nd) quatro\nmarquei a, certa b')
+        antes = [c for c in page.locator('.pagina-form textarea').all() if c.get_attribute('id') != 'questao-texto']
+        antes[0].fill('O que estudei sobre a antiga')
+        page.evaluate("location.hash = '#/questao-nova?texto=' + encodeURIComponent('Questao nova, so o enunciado')")
+        aviso = page.locator('.aviso-edital', has_text='Chegou outra')
+        aviso.wait_for(timeout=5000)
+        confere(page.locator('#questao-texto').input_value().startswith('Questao antiga'), 'compartilhar: trocou o texto sem perguntar')
+        confere('apaga' in aviso.inner_text(), 'compartilhar: nao avisa que trocar apaga o que esta escrito')
+        page.screenshot(path=os.path.join(FOTOS, 'compartilhar.png'))
+        aviso.locator('button').click()
+        confere(page.locator('#questao-texto').input_value() == 'Questao nova, so o enunciado', 'compartilhar: o texto novo nao entrou')
+        resto = [c.input_value() for c in page.locator('.pagina-form textarea').all()][1:]
+        confere(not any(resto), f'compartilhar: ficou texto da questao anterior: {resto}')
+        confere(not page.erros, f'compartilhar: erro na pagina: {page.erros[:1]}')
+    finally:
+        ctx.close()
+
+
 def main():
     os.makedirs(FOTOS, exist_ok=True)
     env = dict(os.environ, VITE_SUPABASE_URL='', VITE_SUPABASE_ANON_KEY='')
@@ -161,6 +183,7 @@ def main():
                     for pausado in (False, True):
                         cenario_campos(browser, nome, largura, altura, pausado)
                 cenario_relogio(browser)
+                cenario_compartilhar(browser)
                 cenario_recado(browser)
             finally:
                 browser.close()

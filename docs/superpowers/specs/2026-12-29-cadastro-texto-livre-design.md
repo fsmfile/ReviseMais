@@ -85,10 +85,12 @@ O que se viu nos dados e nas telas de 29/12/2026:
   certa (se o texto disser). Pode também corrigir uma separação errada feita pelo app.
 - **Sem reescrever.** Só corrige erro evidente de leitura de foto (letra trocada, hífen de quebra de linha). Número nunca
   é corrigido. O `aplicar` recusa a separação se: um pedaço tiver mais de 15% de palavras fora do original (até 3
-  palavras, nenhuma); aparecer um número que não está no original; as letras pularem.
+  palavras, nenhuma); aparecer um número que não está no original; as letras pularem; uma parte sair de ordem ou repetida;
+  "não", "exceto", "correta" ou "incorreta" entrar, sair ou trocar; ou um trecho do texto ficar sem lugar. O que não é da
+  questão o agente copia em `fora`, que não é gravado.
 - Texto sem alternativas: a separação sai sem alternativas e o comentário sai como "dúvida".
 - Sem a resposta certa informada, o Monitor grava a que encontrou, e a tela diz que foi ele quem encontrou.
-- Se a pessoa mudou o texto durante a rodada, nada é gravado e a questão volta para a fila.
+- Se a pessoa editou a questão durante a rodada (o texto ou qualquer outra coisa), nada é gravado e a questão volta para a fila.
 
 ### Tela da questão
 
@@ -97,5 +99,6 @@ O que se viu nos dados e nas telas de 29/12/2026:
 
 ## Publicação
 
-A ordem importa: migração `0013`, depois o app, depois a pasta de onde o Monitor roda (`ReviseMais-mascote`). A 0013 é
+A ordem importa: migração `0013`, depois a pasta de onde o Monitor roda (`ReviseMais-mascote`), por último o app (o
+Monitor antigo comentaria sem separar uma questão do app novo). A 0013 é
 compatível com o app de hoje. Rodar a `0012` de novo tira a permissão da coluna nova: rode a `0013` em seguida.

@@ -57,6 +57,12 @@ export function pessoasOciosas(pendentes: PendenteHora[], agora: Date, minutos =
   return new Set([...ultima].filter(([, t]) => t <= limite).map(([u]) => u));
 }
 
+/** Questão que a pessoa editou depois da última tentativa: é outra questão, e a contagem recomeça (a falha não foi dela). */
+export function semAsEditadas(tentativas: Tentativas, esperando: { id: string; atualizada_em: string }[]): Tentativas {
+  const editada = new Map(esperando.map((q) => [q.id, Date.parse(q.atualizada_em)]));
+  return Object.fromEntries(Object.entries(tentativas).filter(([id, t]) => !((editada.get(id) ?? 0) > Date.parse(t.ultima))));
+}
+
 /** Separa as questões que vão agora, as que esperam (tentativa recente) e as que já esgotaram as tentativas. */
 export function separarPorTentativa(ids: string[], tentativas: Tentativas, agora: Date, esperaMin = ESPERA_MIN, max = MAX_TENTATIVAS) {
   const r = { vai: [] as string[], espera: [] as string[], desistiu: [] as string[] };

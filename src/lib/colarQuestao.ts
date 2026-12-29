@@ -69,6 +69,8 @@ export interface ColadaLida {
   avisos: string[];
   /** Cada alternativa como veio, com as quebras de linha (textoLivre.ts procura aqui uma letra mal lida). */
   trechos: string[];
+  /** O texto termina com as opções "Certo" e "Errado" do site. */
+  opcoesCertoErrado: boolean;
 }
 
 interface Marca {
@@ -116,7 +118,8 @@ function melhorCadeia(t: string): Marca[] {
   return melhor;
 }
 
-const RX_GABARITO = /(?<![\p{L}\d])(gabarito|gab|resposta\s+correta|resposta|alternativa\s+correta|resp)\s*(?:[:.]|\s+é(?:\s+a)?(?![\p{L}\d]))\s*\(?\s*(certo|errado|[A-E])(?![\p{L}\d])\)?/giu;
+// "Minha resposta: A" é o que a pessoa marcou, não a certa.
+const RX_GABARITO = /(?<![\p{L}\d])(?<!(?:minha|sua)\s+)(gabarito|gab|resposta\s+correta|resposta|alternativa\s+correta|resp)\s*(?:[:.]|\s+é(?:\s+a)?(?![\p{L}\d]))\s*\(?\s*(certo|errado|[A-E])(?![\p{L}\d])\)?/giu;
 
 /** Procura "Gabarito: C" e parecidos. Devolve a resposta (letra ou palavra) e o texto sem essa parte. */
 function tirarGabarito(t: string): { resposta: string; texto: string } {
@@ -248,6 +251,7 @@ export function lerColada(bruto: string): ColadaLida {
   if (meta.prova) saida.prova = meta.prova;
   if (meta.materia) saida.materia = meta.materia;
   const gab = g.resposta;
+  let opcoesCertoErrado = false;
   if (cadeia.length >= 2) {
     const alts = trechos.map((x) => x.replace(/\s*\n\s*/g, ' ').trim());
     const enun = t.slice(0, cadeia[0].ini).trim();
@@ -263,6 +267,7 @@ export function lerColada(bruto: string): ColadaLida {
     const gabCE = /^(certo|errado)$/i.test(gab) || /^[CE]$/.test(gab);
     const cebraspe = /cebraspe|cespe/i.test(meta.banca) || /cebraspe|cespe/i.test(meta.prova);
     const terminaCE = fimCE.test(t) && t.replace(fimCE, '').trim().length > 0;
+    opcoesCertoErrado = terminaCE;
     if (terminaCE) t = t.replace(fimCE, '').trim();
     if (t) saida.enunciado = t;
     if (terminaCE || cebraspe || /^(certo|errado)$/i.test(gab)) {
@@ -273,7 +278,7 @@ export function lerColada(bruto: string): ColadaLida {
       avisos.push('Não achei alternativas neste texto: o que você colou ficou no enunciado.');
     }
   }
-  return { rascunho: saida, avisos, trechos };
+  return { rascunho: saida, avisos, trechos, opcoesCertoErrado };
 }
 
 /** Só as partes que o texto colado descreve. */

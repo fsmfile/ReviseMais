@@ -14,7 +14,8 @@
 //         "enunciado": "como a pessoa escreveu",
 //         "alternativas": [ { "letra": "A", "texto": "como a pessoa escreveu" } ],   // vazia se o texto não traz (aí confere: "duvida")
 //         "marcada": "A" | null,                // só se o TEXTO diz o que ela marcou
-//         "gabarito": "B" | null                // só se o TEXTO diz qual é a certa (a que você encontrar vai em resposta_oficial)
+//         "gabarito": "B" | null,               // só se o TEXTO diz qual é a certa (a que você encontrar vai em resposta_oficial)
+//         "fora": ["trecho copiado"]            // opcional: o que está no texto e não é da questão (não é gravado)
 //       },
 //       "comentario": {                         // vai inteiro para questoes.comentario_monitor
 //         "versao": 1,
@@ -48,7 +49,8 @@
 //   ]
 // }
 //
-// Fidelidade da separacao (separacao.ts): o item é recusado se um pedaço não é o que a pessoa escreveu ou traz número novo.
+// Fidelidade da separacao (fidelidade.ts): o item é recusado se um pedaço não é o que a pessoa escreveu, traz número novo, está fora
+// de ordem, inverte o sentido ou se um trecho do texto ficou sem lugar (nem nas partes, nem em `fora`).
 //
 // Liberadas pelo dono (revisão de negada, migração 0012; revisoes.ts): a questão do lote leva "liberada".
 //   "questao": a questão já foi conferida por uma pessoa; não aceita fora_do_estudo alvo "questao" (a pergunta ainda pode ser negada).
@@ -69,6 +71,8 @@ export interface Pendente {
   marcada?: string | null;
   /** '' = a pessoa não informou a resposta certa. */
   gabarito?: string;
+  /** Quando a pessoa mexeu pela última vez, como estava ao exportar: se mudou, o `aplicar` não grava. */
+  atualizada_em?: string;
   /** O dono liberou depois de negada: a questão (`questao`) ou só a pergunta (`pergunta`). Ausente ou null: como sempre. */
   liberada?: 'questao' | 'pergunta' | null;
   /** Só no modo só a pergunta: o comentário que já está gravado na questão, como contexto para o agente. */
@@ -91,6 +95,8 @@ export interface SeparacaoMonitor {
   alternativas: { letra: string; texto: string }[];
   marcada: string | null;
   gabarito: string | null;
+  /** O que está no texto e não é da questão (recado, página, o que ela marcou), copiado. Só para a conferência: não é gravado. */
+  fora?: string[];
 }
 
 export interface ItemSaida {

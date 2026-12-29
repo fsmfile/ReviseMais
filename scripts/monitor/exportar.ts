@@ -17,7 +17,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sql } from './api.ts';
-import { carimbo, opcoesDaRodada, pessoasOciosas, registrarTentativas, separarPorTentativa, type Tentativas } from './fila.ts';
+import { carimbo, opcoesDaRodada, pessoasOciosas, registrarTentativas, semAsEditadas, separarPorTentativa, type Tentativas } from './fila.ts';
 import { ARQ_REGRAS, lerRegrasDoMonitor } from './regras.ts';
 import { COLUNAS_DO_LOTE, esperandoOMonitor, lerLiberadas, type QuestaoDoLote } from './revisoes.ts';
 
@@ -62,7 +62,7 @@ if (OCIOSOS) {
 }
 let tentativas: Tentativas = {};
 if (AUTOMATICO) {
-  tentativas = existsSync(ARQ_TENTATIVAS) ? (JSON.parse(readFileSync(ARQ_TENTATIVAS, 'utf8')) as Tentativas) : {};
+  tentativas = semAsEditadas(existsSync(ARQ_TENTATIVAS) ? (JSON.parse(readFileSync(ARQ_TENTATIVAS, 'utf8')) as Tentativas) : {}, esperando);
   const r = separarPorTentativa(pendentes.map((q) => q.id), tentativas, agora, regras.esperaMin, regras.tentativas);
   if (r.espera.length) console.log(`${r.espera.length} questão(ões) tentada(s) há menos de ${regras.esperaMin} min: espera(m).`);
   for (const id of r.desistiu) {

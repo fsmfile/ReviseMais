@@ -47,10 +47,11 @@ export const rascunhoVazio = (): Rascunho => ({
   pergunta: '',
 });
 
+/** A questão gravada de volta ao formulário. O que o app leria do texto não vira escolha dela: senão, corrigir o texto não mudaria nada. */
 export function rascunhoDe(q: Questao): Rascunho {
   const texto = textoDaQuestao(q);
-  const lido = separarTexto(texto);
-  return {
+  const r: Rascunho = {
+    ...rascunhoVazio(),
     planoId: q.plano_id ?? '',
     disciplinaId: q.disciplina_id ?? '',
     assuntoId: q.assunto_id ?? '',
@@ -58,16 +59,20 @@ export function rascunhoDe(q: Questao): Rascunho {
     banca: q.banca ?? '',
     prova: q.prova ?? '',
     mexeuNosDados: true,
-    formato: q.formato === 'certo_errado' ? 'certo_errado' : '',
     texto,
     // O app saberia separar e mesmo assim a questão espera: foi ela quem escolheu deixar.
-    deixarParaOMonitor: aguardaSeparacao(q) && lido.segura,
-    marcada: q.marcada || (lido.marcada && SEM_RESPOSTA),
-    gabarito: q.gabarito || (lido.gabarito && SEM_RESPOSTA),
+    deixarParaOMonitor: aguardaSeparacao(q) && separarTexto(texto).segura,
     comentario: q.comentario,
     pergunta: q.pergunta ?? '',
   };
+  if (q.formato === 'certo_errado' && interpretar(r).formato !== 'certo_errado') r.formato = 'certo_errado';
+  const doTexto = interpretar(r);
+  const escolha = (gravada: string, lida: string) => (gravada === lida ? '' : gravada || SEM_RESPOSTA);
+  return { ...r, marcada: escolha(q.marcada ?? '', doTexto.marcada), gabarito: escolha(q.gabarito, doTexto.gabarito) };
 }
+
+/** Outra questão no campo: nada da anterior vale para ela. Com o campo ainda vazio, fica o que a pessoa já preencheu. */
+export const trocarTexto = (r: Rascunho, texto: string): Rascunho => (r.texto.trim() ? { ...rascunhoVazio(), texto } : { ...r, texto });
 
 /** O rascunho guardado no aparelho. O de antes de 29/12/2026 tinha enunciado e alternativas em campos separados: vira texto. */
 export function lerRascunhoGuardado(j: unknown): Rascunho | null {
@@ -153,12 +158,14 @@ export function interpretar(r: Rascunho): Interpretacao {
   // A letra do texto só vale no formato dela: "Certo" não é a alternativa C.
   const doTexto = (letra: string) => (formato === lido.formato || (formato === 'certo_errado' && 'CE'.includes(letra)) ? letra : '');
   const resposta = (tocada: string, letra: string) => (tocada === SEM_RESPOSTA ? '' : tocada || doTexto(letra));
-  const respostas = { marcada: resposta(r.marcada, lido.marcada), gabarito: resposta(r.gabarito, lido.gabarito) };
-
   if (r.formato === 'certo_errado') {
-    const enunciado = lido.segura && lido.formato === 'certo_errado' ? lido.enunciado : tirarRespostas(r.texto).texto.trim();
+    // Ela disse que é certo ou errado: "marquei errado" vale mesmo que o app, sozinho, ficasse na dúvida.
+    const { texto, marcada, gabarito } = tirarRespostas(r.texto);
+    const enunciado = lido.segura && lido.formato === 'certo_errado' ? lido.enunciado : texto.trim();
+    const respostas = { marcada: resposta(r.marcada, marcada), gabarito: resposta(r.gabarito, gabarito || lido.gabarito) };
     return { separada: true, formato: 'certo_errado', enunciado, alternativas: CERTO_ERRADO, ...respostas, ...dados };
   }
+  const respostas = { marcada: resposta(r.marcada, lido.marcada), gabarito: resposta(r.gabarito, lido.gabarito) };
   return separada
     ? { separada, formato, enunciado: lido.enunciado, alternativas: lido.alternativas, ...respostas, ...dados }
     : { separada, formato, enunciado: r.texto.trim(), alternativas: [], ...respostas, ...dados };

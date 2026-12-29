@@ -1,57 +1,16 @@
 // A separação que o Monitor faz da questão escrita num campo só (texto_livre): conferência contra o que a pessoa escreveu e o
 // SQL que grava tudo junto. Desenho: docs/superpowers/specs/2026-12-29-cadastro-texto-livre-design.md. Puro, testado sem banco.
-// Regra: o Monitor só SEPARA. Corrige letra lida errado pela foto; não reescreve, não completa e nunca mexe em número.
+// Regra: o Monitor só SEPARA. Corrige letra lida errado pela foto; não reescreve, não completa e nunca mexe em número (fidelidade.ts).
 import { aguardaSeparacao, CERTO_ERRADO, LETRAS } from '../../src/lib/questoes.ts';
 import { lit } from './api.ts';
 import type { Pendente, SeparacaoMonitor } from './esquema.ts';
+import { errosDeFidelidade } from './fidelidade.ts';
 
 /** O app não reconheceu as partes: o item do Monitor precisa trazer `separacao`. */
 export const precisaSeparar = (q: Pendente): boolean => aguardaSeparacao(q);
 
 /** A pessoa não informou a resposta certa. (Ausente é outra coisa: o lote não disse.) */
 export const semGabarito = (q: Pendente): boolean => q.gabarito === '';
-
-// ── Fidelidade ao texto ──
-
-/** Um pedaço pode ter até esta parte das palavras diferente do original (letra trocada pela foto)... */
-const MINIMO_IGUAL = 0.85;
-/** ...menos os curtos, que precisam estar lá exatamente, com as palavras juntas: em 3 palavras, uma já muda o sentido. */
-const CURTO = 3;
-
-/** Sem acento, caixa nem pontuação; "5º", "5°" e "5o" são a mesma palavra. */
-const palavras = (t: string): string[] =>
-  t
-    .replace(/°/g, 'º')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-
-/** Tamanho da maior sequência de palavras em comum, na ordem (com o que vier no meio). */
-function emComum(a: string[], b: string[]): number {
-  let linha = new Array<number>(b.length + 1).fill(0);
-  for (const p of a) {
-    const nova = [0];
-    for (let j = 0; j < b.length; j++) nova.push(p === b[j] ? linha[j] + 1 : Math.max(linha[j + 1], nova[j]));
-    linha = nova;
-  }
-  return linha[b.length];
-}
-
-/**
- * `onde` diz qual pedaço. A mensagem não copia o texto da pessoa: ela volta para o Claude na linha de comando do agendado.ps1,
- * onde um texto malicioso (ou uma aspa) viraria instrução ou opção do programa. O número é uma palavra só, sem espaço nem aspa.
- */
-function errosDoPedaco(onde: string, pedaco: string, originais: string[][]): string[] {
-  const p = palavras(pedaco);
-  const inventado = p.find((x) => /\p{N}/u.test(x) && !originais.some((o) => o.includes(x)));
-  if (inventado) return [`separacao: ${onde} traz o número ${inventado.slice(0, 20)} que não está no texto da pessoa`];
-  const naoEsta = (porque: string) => [`separacao: ${onde} não está no texto da pessoa (${porque}); copie como ela escreveu`];
-  if (p.length <= CURTO) return p.length && originais.some((o) => ` ${o.join(' ')} `.includes(` ${p.join(' ')} `)) ? [] : naoEsta('pedaço curto precisa ser idêntico');
-  const igual = Math.max(...originais.map((o) => emComum(p, o))) / p.length;
-  return igual >= MINIMO_IGUAL ? [] : naoEsta(`só ${Math.round(igual * 100)}% das palavras`);
-}
 
 // ── Forma ──
 
@@ -66,9 +25,10 @@ export function errosDaSeparacao(s: unknown, q: Pendente): string[] {
   if (s.formato !== 'multipla' && s.formato !== 'certo_errado') erros.push('separacao.formato deve ser multipla ou certo_errado');
   if (!ehTexto(s.enunciado)) erros.push('separacao.enunciado é obrigatório');
   if (!Array.isArray(s.alternativas) || !s.alternativas.every((a) => ehObjeto(a) && typeof a.letra === 'string' && typeof a.texto === 'string')) erros.push('separacao.alternativas deve ser uma lista de { letra, texto }');
+  if (s.fora != null && !(Array.isArray(s.fora) && s.fora.every((f) => typeof f === 'string'))) erros.push('separacao.fora deve ser uma lista de textos');
   if (erros.length) return erros;
 
-  const { formato, enunciado, alternativas } = s as unknown as SeparacaoMonitor;
+  const { formato, enunciado, alternativas, fora } = s as unknown as SeparacaoMonitor;
   const letras = alternativas.map((a) => a.letra);
   if (formato === 'certo_errado') {
     if (JSON.stringify(alternativas.map((a) => [a.letra, a.texto])) !== JSON.stringify(CERTO_ERRADO.map((a) => [a.letra, a.texto])))
@@ -82,12 +42,8 @@ export function errosDaSeparacao(s: unknown, q: Pendente): string[] {
     if (s[campo] != null && !letras.includes(s[campo] as string)) erros.push(`separacao.${campo} deve ser uma das letras, ou null quando o texto não diz`);
   if (erros.length) return erros;
 
-  // A palavra partida no fim da linha ("ajuiza-\nmento") vale inteira ou em pedaços.
-  const originais = [palavras(q.texto_livre), palavras(q.texto_livre.replace(/-[ ]*\r?\n\s*/g, ''))];
-  return [
-    ...errosDoPedaco('o enunciado', enunciado, originais),
-    ...(formato === 'multipla' ? alternativas.flatMap((a) => errosDoPedaco(`a alternativa ${a.letra}`, a.texto, originais)) : []),
-  ];
+  const pedacos = [{ onde: 'o enunciado', texto: enunciado }, ...(formato === 'multipla' ? alternativas.map((a) => ({ onde: `a alternativa ${a.letra}`, texto: a.texto })) : [])];
+  return errosDeFidelidade(pedacos, fora ?? [], q.texto_livre);
 }
 
 /** A questão com as partes separadas. O que a pessoa informou nos botões vale mais que o que o Monitor leu no texto. */
@@ -98,12 +54,16 @@ export function comSeparacao<T extends Pendente>(q: T, s?: SeparacaoMonitor): T 
 
 // ── Gravar ──
 
-/** Só grava se a pessoa não mudou o texto enquanto o Monitor trabalhava (senão, a questão volta para a fila). */
-export const mesmoTexto = (q: Pendente): string => (q.texto_livre == null ? '' : ` and texto_livre = ${lit(q.texto_livre)}`);
+/**
+ * Só grava se a pessoa não editou NADA desde que o lote saiu: nem o texto, nem as respostas, o que estudou, a pergunta ou o
+ * "Deixe para o Monitor" (senão, a questão volta para a fila). Lote antigo, sem a hora: ao menos o mesmo texto.
+ */
+export const semEdicao = (q: Pendente): string =>
+  (q.atualizada_em ? ` and atualizada_em = ${lit(q.atualizada_em)}` : '') + (q.texto_livre == null ? '' : ` and texto_livre = ${lit(q.texto_livre)}`);
 
 /**
  * O update que comenta a questão (`q` como veio no lote), com a separação e a resposta certa encontrada, se for o caso.
- * Só casa com a questão ainda pendente e com o mesmo texto. Nunca atribui `texto_livre`. Termina em `returning id`.
+ * Só casa com a questão ainda pendente e sem edição desde o lote. Nunca atribui `texto_livre`. Termina em `returning id`.
  */
 export function sqlDoComentario({ q, user_id, comentario, separacao: s }: { q: Pendente; user_id: string; comentario: Record<string, unknown>; separacao?: SeparacaoMonitor }): string {
   // Quem diz que a resposta foi encontrada pelo Monitor é esta função, não o agente.
@@ -128,5 +88,5 @@ export function sqlDoComentario({ q, user_id, comentario, separacao: s }: { q: P
   ];
   // Encontrou a resposta que faltava: se a pessoa a informou enquanto isso, a questão volta para a fila para ser conferida.
   return `update public.questoes set ${mudancas.join(', ')}
-       where id = ${lit(q.id)} and user_id = ${lit(user_id)} and status = 'pendente'${mesmoTexto(q)}${encontrou ? ` and gabarito = ''` : ''} returning id`;
+       where id = ${lit(q.id)} and user_id = ${lit(user_id)} and status = 'pendente'${semEdicao(q)}${encontrou ? ` and gabarito = ''` : ''} returning id`;
 }

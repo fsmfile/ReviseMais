@@ -6,7 +6,7 @@ import { useDados } from '../lib/store';
 import { LETRAS, NOME_MONITOR, NOME_MONITOR_CAP, type Formato } from '../lib/questoes';
 import { salvarQuestao, useQuestoes } from '../lib/questoesStore';
 import { LIMITE_ATALHO, LIMITE_COLADA } from '../lib/colarQuestao';
-import { herdarDaUltima, interpretar, lerRascunhoGuardado, montarQuestao, rascunhoDe, rascunhoVazio, SEM_RESPOSTA, valeGuardar, validarRascunho, type Rascunho } from '../lib/rascunhoQuestao';
+import { herdarDaUltima, interpretar, lerRascunhoGuardado, montarQuestao, rascunhoDe, rascunhoVazio, SEM_RESPOSTA, trocarTexto, valeGuardar, validarRascunho, type Rascunho } from '../lib/rascunhoQuestao';
 import { porAlternativa } from '../lib/textoLivre';
 import { BarraCronometro } from './Estudar';
 
@@ -93,9 +93,8 @@ function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, carregando, questoes]);
 
-  /** Outra questão no campo: o que era da anterior (respostas, formato, "deixe para o Monitor") não vale para ela. */
-  const trocarTexto = (t: string) => {
-    setR((x) => ({ ...x, texto: t, formato: '', marcada: '', gabarito: '', deixarParaOMonitor: false }));
+  const porTexto = (t: string) => {
+    setR((x) => herdar(trocarTexto(x, t)));
     setChegou('');
   };
 
@@ -104,7 +103,7 @@ function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | n
     if (id || !texto || textoTratado.current === texto) return;
     textoTratado.current = texto;
     const t = texto.slice(0, LIMITE_COLADA);
-    if (!r.texto.trim()) trocarTexto(t);
+    if (!r.texto.trim()) porTexto(t);
     else if (r.texto.trim() !== t.trim()) setChegou(t);
     // Tira o texto do endereço: recarregar a página não repete e o endereço não fica enorme.
     history.replaceState(null, '', `${location.pathname}${location.search}#/questao-nova`);
@@ -191,9 +190,10 @@ function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | n
       {chegou && (
         <p className="aviso-edital" role="status">
           Chegou outra questão pelo Compartilhar.{' '}
-          <button type="button" className="link" onClick={() => trocarTexto(chegou)}>
+          <button type="button" className="link" onClick={() => porTexto(chegou)}>
             Trocar pelo texto novo
-          </button>
+          </button>{' '}
+          Trocar apaga o que está escrito aqui, inclusive o que você estudou.
         </p>
       )}
 

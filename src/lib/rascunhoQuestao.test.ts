@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aguardaSeparacao, CERTO_ERRADO, type Questao } from './questoes';
-import { herdarDaUltima, interpretar, lerRascunhoGuardado, montarQuestao, rascunhoDe, rascunhoVazio, SEM_RESPOSTA, valeGuardar, validarRascunho } from './rascunhoQuestao';
+import { herdarDaUltima, interpretar, lerRascunhoGuardado, montarQuestao, rascunhoDe, rascunhoVazio, SEM_RESPOSTA, trocarTexto, valeGuardar, validarRascunho, type Rascunho } from './rascunhoQuestao';
 import type { Disciplina, Plano } from './types';
 
 const Q = 'Qual o prazo do mandado de segurança?';
@@ -47,6 +47,9 @@ describe('formato', () => {
       separada: true, formato: 'certo_errado', enunciado: 'O ato é nulo.', alternativas: CERTO_ERRADO, marcada: 'E',
     });
   });
+  it('certo ou errado tocado num texto em que o app ficou na dúvida: lê "marquei errado" assim mesmo', () => {
+    expect(interpretar({ ...base('João foi preso.\nPedro o soltou.\nO ato é nulo.\nmarquei errado, gabarito certo'), formato: 'certo_errado' })).toMatchObject({ separada: true, marcada: 'E', gabarito: 'C' });
+  });
   it('múltipla tocada num texto que parecia certo ou errado: fica para o Monitor', () => {
     expect(interpretar({ ...base('Banca: Cebraspe\nJulgue o item.'), formato: 'multipla' })).toMatchObject({ separada: false, formato: 'multipla', alternativas: [] });
   });
@@ -63,6 +66,17 @@ describe('"Não lembro" e "Não sei" tocados', () => {
     expect(validarRascunho(r)).toEqual([]);
     expect(montarQuestao(r)).toMatchObject({ marcada: null, gabarito: '' });
     expect(montarQuestao(rascunhoDe(gravada(r)))).toMatchObject({ marcada: null, gabarito: '' });
+  });
+});
+
+describe('chegou outra questão pelo Compartilhar', () => {
+  it('trocar pelo texto novo não leva nada da questão anterior', () => {
+    const anterior: Rascunho = { ...base(), banca: 'FGV', mexeuNosDados: true, marcada: 'A', gabarito: 'B', formato: 'multipla', comentario: 'da outra', pergunta: 'da outra', deixarParaOMonitor: true };
+    expect(trocarTexto(anterior, 'nova')).toEqual({ ...rascunhoVazio(), texto: 'nova' });
+  });
+  it('com o campo ainda vazio, fica o que ela já preencheu', () => {
+    const r = { ...base(' \n'), mexeuNosDados: true, comentario: 'x' };
+    expect(trocarTexto(r, 'nova')).toEqual({ ...r, texto: 'nova' });
   });
 });
 
@@ -114,11 +128,23 @@ describe('abrir rascunho e questão de antes', () => {
   });
   it('editar: o texto como foi escrito, ou montado nas questões de antes', () => {
     const texto = `${SEGURO}\ncerta c`;
-    expect(rascunhoDe(gravada(base(texto)))).toMatchObject({ texto, gabarito: 'C', mexeuNosDados: true, deixarParaOMonitor: false });
+    expect(rascunhoDe(gravada(base(texto)))).toMatchObject({ texto, gabarito: '', mexeuNosDados: true, deixarParaOMonitor: false });
+    expect(montarQuestao(rascunhoDe(gravada(base(texto))))).toMatchObject({ gabarito: 'C' });
     const antiga = gravada(base(), { texto_livre: null, gabarito: 'B' });
     expect(rascunhoDe(antiga).texto).toBe(`${Q}\n\na) 30 dias\nb) 60 dias\nc) 120 dias\nd) 180 dias`);
     expect(montarQuestao(rascunhoDe(antiga))).toMatchObject({ enunciado: Q, gabarito: 'B', alternativas: antiga.alternativas });
     expect(rascunhoDe({ ...antiga, pergunta: undefined }).pergunta).toBe('');
+  });
+  it('editar a linha de respostas muda as respostas; o que ela tocou continua valendo', () => {
+    const editar = (r: Rascunho, texto: string) => montarQuestao({ ...rascunhoDe(gravada(r)), texto });
+    expect(editar(base(`${SEGURO}\nmarquei a, certa b`), `${SEGURO}\nmarquei d, certa c`)).toMatchObject({ marcada: 'D', gabarito: 'C' });
+    expect(editar({ ...base(`${SEGURO}\nmarquei a, certa b`), marcada: 'C' }, `${SEGURO}\nmarquei d, certa c`)).toMatchObject({ marcada: 'C', gabarito: 'C' });
+  });
+  it('certo ou errado que o app leu no texto não fica preso ao editar; o que ela tocou fica', () => {
+    const lido = base('O ato é nulo.\nmarquei errado');
+    expect(montarQuestao({ ...rascunhoDe(gravada(lido)), texto: SEGURO })).toMatchObject({ formato: 'multipla', marcada: null });
+    expect(montarQuestao(rascunhoDe(gravada(lido)))).toMatchObject({ formato: 'certo_errado', marcada: 'E' });
+    expect(rascunhoDe(gravada({ ...base('O ato é nulo.'), formato: 'certo_errado' })).formato).toBe('certo_errado');
   });
   it('editar a que ela deixou para o Monitor continua assim', () => {
     expect(rascunhoDe(gravada({ ...base(), deixarParaOMonitor: true })).deixarParaOMonitor).toBe(true);

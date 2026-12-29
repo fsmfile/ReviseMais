@@ -68,6 +68,49 @@ describe('separar o texto escrito num campo só', () => {
       enunciado: Q,
     });
   });
+  it.each([
+    ['a "E" perdeu o ponto', 'E 240 dias'],
+    ['a "E" virou "EJ"', 'EJ 240 dias'],
+    ['a "E" virou "e}"', 'e} 240 dias'],
+    ['a "E" virou "£)"', '£)240 dias'],
+    ['a "E" sumiu', '240 dias'],
+    ['respostas de um jeito que o app não lê', 'marquei a, era c'],
+    ['um recado', 'Errei porque confundi com o habeas data, que não tem prazo.'],
+  ])('linha a mais depois da última alternativa, não separa: %s', (_n, linha) => {
+    const texto = `${quatro}\n${linha}`;
+    expect(separarTexto(texto)).toMatchObject({ segura: false, enunciado: texto, alternativas: [], marcada: '', gabarito: '' });
+  });
+  describe('alternativas compridas, quebradas no meio pela tela de onde vieram', () => {
+    const longa = (l: string) => `${l}) o prazo de cento e vinte dias corre da ciência\ndo ato impugnado pelo interessado.`;
+    const longas = `${Q}\n${['a', 'b', 'c', 'd'].map(longa).join('\n')}`;
+    it('separa quando a última também só continua na linha de baixo', () => {
+      expect(separarTexto(longas).alternativas[3]).toEqual({ letra: 'D', texto: 'o prazo de cento e vinte dias corre da ciência do ato impugnado pelo interessado.' });
+    });
+    it.each(['E o prazo não existe', '\nErrei porque confundi com o habeas data, que não tem prazo.', 'curta\nErrei essa'])('não separa se sobrou outra coisa: %j', (linha) => {
+      expect(separarTexto(`${longas}\n${linha}`).segura).toBe(false);
+    });
+  });
+  it('duas questões coladas juntas: não separa', () => {
+    expect(separarTexto(`${quatro}\n\nQual o prazo da apelação?\na) 5 dias\nb) 10 dias\nc) 15 dias\nd) 30 dias`)).toMatchObject({ segura: false, alternativas: [] });
+  });
+  it('"Minha resposta: A" é o que ela marcou, não a certa', () => {
+    expect(separarTexto(`${quatro}\nMinha resposta: A`)).toMatchObject({ segura: true, marcada: 'A', gabarito: '' });
+    expect(separarTexto(`Sua resposta: A\n${quatro}`).gabarito).toBe('');
+  });
+  it.each(['marquei errado', 'respondi certo'])('"%s" depois de opções sem letra: não vira certo ou errado', (fim) => {
+    const texto = `${Q}\n30 dias\n60 dias\n120 dias\n180 dias\n${fim}`;
+    expect(separarTexto(texto)).toMatchObject({ segura: false, formato: 'multipla', enunciado: texto, marcada: '', gabarito: '' });
+    expect(separarTexto(`Assinale a opção correta.\nO habeas data é pago.\nO habeas corpus é gratuito.\n${fim}`).segura).toBe(false);
+    expect(separarTexto(`${Q}\n${fim}`).segura).toBe(false);
+  });
+  it('opções sem letra numa questão da Cebraspe: não vira certo ou errado', () => {
+    expect(separarTexto(`Banca: Cebraspe\n${Q}\n30 dias\n60 dias\n120 dias\n180 dias`)).toMatchObject({ segura: false, formato: 'multipla' });
+  });
+  it('certo ou errado de verdade continua: um item, com texto antes, ou com as duas opções do site', () => {
+    expect(separarTexto('O habeas corpus é gratuito.\nmarquei errado')).toMatchObject({ segura: true, formato: 'certo_errado', marcada: 'E' });
+    expect(separarTexto('João foi preso.\nPedro o soltou.\nJulgue o item a seguir.\nO habeas corpus é gratuito.\nrespondi certo')).toMatchObject({ segura: true, formato: 'certo_errado', marcada: 'C' });
+    expect(separarTexto('João foi preso.\nPedro o soltou.\nO habeas corpus é gratuito.\nCerto\nErrado')).toMatchObject({ segura: true, formato: 'certo_errado' });
+  });
   it('texto vazio não é separação', () => {
     expect(separarTexto('  \n ')).toMatchObject({ segura: false, enunciado: '', alternativas: [] });
   });
@@ -80,13 +123,51 @@ describe('linha de respostas', () => {
     ['eu marquei a, mas a certa é b.', 'A', 'B'],
     ['a resposta correta é a letra c', '', 'C'],
     ['gabarito c marquei a', 'A', 'C'],
+    ['marquei A e o gabarito é C', 'A', 'C'],
+    ['marquei a e a certa é b', 'A', 'B'],
+    ['marquei a e certa b', 'A', 'B'],
+    ['a certa é a e eu marquei b', 'B', 'A'],
+    ['gabarito a e marquei c', 'C', 'A'],
+    ['marquei a mas a certa era e', 'A', 'E'],
+    ['marquei a letra a e a certa é a letra b', 'A', 'B'],
+    ['marquei a a e a certa a b', 'A', 'B'],
+    ['marquei a e', 'E', ''],
+    ['marquei a e, a certa é a a', 'E', 'A'],
+    ['marquei e e a certa é a', 'E', 'A'],
+    ['marquei b certa c', 'B', 'C'],
+    ['minha resposta foi a e a correta é d', 'A', 'D'],
   ])('%s', (l, marcada, gabarito) => {
     expect(tirarRespostas(`x\n${l}`)).toEqual({ texto: 'x', marcada, gabarito, certoErrado: false });
+  });
+  it('todas as letras, em muitas frases: acerta ou deixa para o Monitor, nunca lê a letra errada', () => {
+    const marquei = ['marquei X', 'marquei a X', 'eu marquei a letra X', 'Marquei: X', 'respondi X', 'marquei (X)', 'minha resposta foi X', 'marquei a alternativa X'];
+    const certa = ['certa Y', 'a certa é Y', 'a certa é a Y', 'a certa era a letra Y', 'gabarito Y', 'gabarito: Y', 'o gabarito é Y', 'a resposta correta é a Y', 'a correta era Y', 'a certa: Y'];
+    const juntas = [', ', ' e ', ', mas ', ' mas ', '. ', ' ', ' - ', '\n'];
+    const erradas: string[] = [];
+    let lidas = 0;
+    let total = 0;
+    for (const x of 'ABCDE')
+      for (const y of 'ABCDE')
+        for (const m of marquei)
+          for (const c of certa)
+            for (const j of juntas)
+              for (const frase of [m + j + c, c + j + m]) {
+                for (const f of [frase.replace('X', x).replace('Y', y), frase.replace('X', x.toLowerCase()).replace('Y', y.toLowerCase())]) {
+                  // "a certa é a e marquei a": qualquer pessoa lê "A, e marquei". Sem vírgula nem maiúscula, não há como saber que era a E.
+                  if (/ a e (?:eu |a |o )?(?:[Mm]arquei|respondi|minha|certa|gabarito|correta|resposta)/.test(f) && [x, y].includes('E')) continue;
+                  const r = tirarRespostas(`x\n${f}`);
+                  total++;
+                  if (r.marcada === x && r.gabarito === y) lidas++;
+                  else if ((r.marcada && r.marcada !== x) || (r.gabarito && r.gabarito !== y)) erradas.push(`${f} => ${r.marcada}/${r.gabarito}`);
+                }
+              }
+    expect(erradas.slice(0, 20)).toEqual([]);
+    expect(lidas / total).toBeGreaterThan(0.95);
   });
   it('em duas linhas, no fim', () => {
     expect(tirarRespostas('x\nmarquei a\ncerta b\n')).toMatchObject({ texto: 'x', marcada: 'A', gabarito: 'B' });
   });
-  it.each(['assinale a alternativa correta', 'certa vez, o autor', 'marquei a alternativa errada', 'resposta é nula', 'correta a proposta do autor'])(
+  it.each(['marquei a certa: b', 'marquei a alternativa correta: b', 'marquei a e b', 'marquei d mas é b', 'assinale a alternativa correta', 'certa vez, o autor', 'marquei a alternativa errada', 'resposta é nula', 'correta a proposta do autor'])(
     'não é linha de respostas: %s',
     (l) => expect(tirarRespostas(`x\n${l}`)).toMatchObject({ texto: `x\n${l}`, marcada: '', gabarito: '' }),
   );
