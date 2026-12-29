@@ -1,7 +1,7 @@
 // "Colar a questão": separa, só com regras (sem IA), o texto copiado de um site de questões (QConcursos e outros)
 // em enunciado, alternativas, banca, prova, matéria e gabarito. Lógica pura, testada em colarQuestao.test.ts.
 // Regra geral: na dúvida, o texto fica no enunciado e nada é apagado.
-import { LETRAS, rascunhoVazio, type Rascunho } from './questoes';
+import { LETRAS, type Formato } from './questoes';
 
 /** Acima disso o texto é cortado (uma questão normal tem bem menos de 3 mil caracteres). */
 export const LIMITE_COLADA = 20000;
@@ -52,8 +52,20 @@ function valorDoRotulo(rotulo: Rotulo, s: string, multi: boolean, ultimo: boolea
   return d ? [d[1], s.slice(d[1].length).trim()] : ['', s];
 }
 
+/** O que o texto colado descreve. */
+export interface PartesColadas {
+  materia: string;
+  banca: string;
+  prova: string;
+  formato: Formato;
+  enunciado: string;
+  /** Sempre cinco, na ordem A a E; vazia = não existe. */
+  alternativas: string[];
+  gabarito: string;
+}
+
 export interface ColadaLida {
-  rascunho: Partial<Rascunho>;
+  rascunho: Partial<PartesColadas>;
   avisos: string[];
   /** Cada alternativa como veio, com as quebras de linha (textoLivre.ts procura aqui uma letra mal lida). */
   trechos: string[];
@@ -231,7 +243,7 @@ export function lerColada(bruto: string): ColadaLida {
   // 3) Alternativas.
   const cadeia = melhorCadeia(t);
   const trechos = cadeia.map((c, k) => t.slice(c.fim, k + 1 < cadeia.length ? cadeia[k + 1].ini : t.length));
-  const saida: Partial<Rascunho> = {};
+  const saida: Partial<PartesColadas> = {};
   if (meta.banca) saida.banca = meta.banca;
   if (meta.prova) saida.prova = meta.prova;
   if (meta.materia) saida.materia = meta.materia;
@@ -264,48 +276,8 @@ export function lerColada(bruto: string): ColadaLida {
   return { rascunho: saida, avisos, trechos };
 }
 
-/** O Rascunho parcial que o texto colado descreve. */
-export const lerQuestaoColada = (texto: string): Partial<Rascunho> => lerColada(texto).rascunho;
-
-/** Frase de resumo para mostrar depois de separar. */
-export function resumoColada({ rascunho: p, avisos }: ColadaLida): string {
-  const partes: string[] = [];
-  if (p.enunciado) partes.push('enunciado');
-  if (p.formato === 'multipla' && p.alternativas) partes.push(`${p.alternativas.filter((a) => a.trim()).length} alternativas`);
-  if (p.formato === 'certo_errado') partes.push('certo ou errado');
-  if (p.banca) partes.push(`banca ${p.banca}`);
-  if (p.prova) partes.push('prova');
-  if (p.materia) partes.push(`matéria ${p.materia}`);
-  if (p.gabarito) partes.push(`resposta certa ${p.formato === 'certo_errado' ? (p.gabarito === 'C' ? 'Certo' : 'Errado') : p.gabarito}`);
-  if (!partes.length) return 'Não consegui separar nada neste texto. Confira se você copiou a questão inteira.';
-  return `Separado: ${partes.join(', ')}. Confira e marque o que você respondeu.${avisos.length ? ` ${avisos.join(' ')}` : ''}`;
-}
-
-/** O formulário já tem uma questão escrita (enunciado ou alternativas)? */
-export const temQuestao = (r: Rascunho): boolean => !!r.enunciado.trim() || r.alternativas.some((a) => a.trim());
-
-/**
- * Põe o que foi separado no formulário. Banca, prova e matéria só entram se estiverem vazias; enunciado e
- * alternativas só entram se o formulário não tiver questão ainda, ou se `substituir` for verdadeiro.
- */
-export function aplicarColada(atual: Rascunho, p: Partial<Rascunho>, substituir: boolean): Rascunho {
-  const novo: Rascunho = { ...atual };
-  if (p.enunciado !== undefined || p.alternativas || p.formato) {
-    if (!temQuestao(atual) || substituir) {
-      if (p.enunciado !== undefined) novo.enunciado = p.enunciado;
-      if (p.alternativas || p.formato) {
-        novo.formato = p.formato ?? 'multipla';
-        novo.alternativas = p.alternativas ?? rascunhoVazio().alternativas;
-        novo.marcada = '';
-        novo.gabarito = p.gabarito ?? '';
-      }
-    }
-  }
-  if (p.banca && !atual.banca.trim()) novo.banca = p.banca;
-  if (p.prova && !atual.prova.trim()) novo.prova = p.prova;
-  if (p.materia && !atual.planoId && !atual.materia.trim()) novo.materia = p.materia;
-  return novo;
-}
+/** Só as partes que o texto colado descreve. */
+export const lerQuestaoColada = (texto: string): Partial<PartesColadas> => lerColada(texto).rascunho;
 
 // ── Chegada pelo Compartilhar (Android) e pelo Atalho (iPhone) ──
 

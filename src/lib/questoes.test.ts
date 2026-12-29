@@ -2,82 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   acertou,
   agruparPorMateria,
-  alternativasDe,
   estadoDe,
   lerComentarioMonitor,
-  montarQuestao,
-  rascunhoDe,
-  rascunhoVazio,
   ROTULO_ESTADO,
-  validarRascunho,
   type Aprendizado,
-  type Questao,
 } from './questoes';
 
-const base = () => ({
-  ...rascunhoVazio(),
-  materia: 'Direito Constitucional',
-  enunciado: 'Sobre o mandado de segurança...',
-  alternativas: ['Primeira', 'Segunda', 'Terceira', '', ''],
-  marcada: 'B',
-  gabarito: 'C',
-  comentario: 'Estudei o prazo de 120 dias.',
-  pergunta: '',
-});
-
-describe('formulário de questão', () => {
-  it('aceita um rascunho completo e monta as alternativas pela posição', () => {
-    expect(validarRascunho(base())).toEqual([]);
-    const q = montarQuestao(base())!;
-    expect(q.alternativas).toEqual([
-      { letra: 'A', texto: 'Primeira' },
-      { letra: 'B', texto: 'Segunda' },
-      { letra: 'C', texto: 'Terceira' },
-    ]);
-    expect(q.banca).toBeNull();
-    expect(q.assunto_id).toBeNull();
-  });
-  it('pede matéria, enunciado e resposta certa', () => {
-    const erros = validarRascunho(rascunhoVazio());
-    expect(erros.join(' ')).toMatch(/matéria/);
-    expect(erros.join(' ')).toMatch(/enunciado/);
-    expect(erros.join(' ')).toMatch(/resposta certa/);
-    expect(montarQuestao(rascunhoVazio())).toBeNull();
-  });
-  it('recusa gabarito ou marcada que não existe, e letra pulada', () => {
-    expect(validarRascunho({ ...base(), gabarito: 'E' }).join(' ')).toMatch(/uma das alternativas/);
-    expect(validarRascunho({ ...base(), marcada: 'D' }).join(' ')).toMatch(/marcou/);
-    expect(validarRascunho({ ...base(), alternativas: ['a', '', 'c', '', ''], gabarito: 'A' }).join(' ')).toMatch(/em ordem/);
-    expect(validarRascunho({ ...base(), alternativas: ['só uma', '', '', '', ''], gabarito: 'A', marcada: '' }).join(' ')).toMatch(/duas alternativas/);
-  });
-  it('certo/errado ignora as alternativas digitadas e usa C e E', () => {
-    const r = { ...base(), formato: 'certo_errado' as const, gabarito: 'E', marcada: 'C' };
-    expect(alternativasDe(r).map((a) => a.letra)).toEqual(['C', 'E']);
-    expect(validarRascunho(r)).toEqual([]);
-    expect(validarRascunho({ ...r, gabarito: 'A' }).length).toBe(1);
-  });
-  it('marcada é opcional', () => {
-    expect(validarRascunho({ ...base(), marcada: '' })).toEqual([]);
+describe('acertou', () => {
+  it('sem dizer o que marcou, não dá para dizer que acertou', () => {
     expect(acertou({ marcada: null, gabarito: 'C' })).toBeNull();
     expect(acertou({ marcada: 'C', gabarito: 'C' })).toBe(true);
     expect(acertou({ marcada: 'B', gabarito: 'C' })).toBe(false);
-  });
-  it('a pergunta para o Monitor é opcional, é aparada e vai para a linha', () => {
-    expect(validarRascunho({ ...base(), pergunta: '' })).toEqual([]);
-    expect(montarQuestao({ ...base(), pergunta: '  isso é injúria ou calúnia?  ' })!.pergunta).toBe('isso é injúria ou calúnia?');
-    expect(montarQuestao(base())!.pergunta).toBe('');
-    const q = { ...montarQuestao({ ...base(), pergunta: 'dúvida' })!, id: 'x', status: 'pendente', comentario_monitor: null, comentada_em: null, lida_em: null, criada_em: '', atualizada_em: '' } as Questao;
-    expect(rascunhoDe(q).pergunta).toBe('dúvida');
-    expect(rascunhoDe({ ...q, pergunta: undefined }).pergunta).toBe(''); // questão antiga do modo local
-  });
-  it('montarQuestao devolve exatamente as 13 chaves (as que o banco deixa a pessoa gravar; protocolo e status ficam de fora)', () => {
-    expect(Object.keys(montarQuestao(base())!).sort()).toEqual(
-      ['plano_id', 'disciplina_id', 'assunto_id', 'materia', 'banca', 'prova', 'formato', 'enunciado', 'alternativas', 'marcada', 'gabarito', 'comentario', 'pergunta'].sort(),
-    );
-  });
-  it('editar devolve o mesmo rascunho', () => {
-    const q = { ...montarQuestao(base())!, id: 'x', status: 'pendente', comentario_monitor: null, comentada_em: null, lida_em: null, criada_em: '', atualizada_em: '' } as Questao;
-    expect(rascunhoDe(q)).toEqual(base());
   });
 });
 

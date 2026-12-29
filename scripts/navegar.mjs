@@ -467,6 +467,8 @@ try {
       await fotoTela('mentor-voltou-resposta', ap);
       await js(`localStorage.removeItem('revisemais:cronometro'); localStorage.removeItem('revisemais:mentor'); localStorage.removeItem('revisemais:mentor-estado');`);
     }
+    /** O que a prévia do cadastro mostra: título e alternativas, ou o aviso de que o Monitor separa. */
+    const previa = () => js(`(() => { const p = document.querySelector('.qst-previa'); if (!p) return '(sem prévia)'; return (p.querySelector('[role=status]')?.textContent ?? '') + ' | ' + (p.querySelector('.qst-enunciado')?.textContent ?? '') + ' | ' + [...p.querySelectorAll('.qst-alternativas li')].map((l) => l.textContent).join(' / '); })()`);
     if (quer('questoes-fluxo')) {
       // Cadastrar uma questão de ponta a ponta: erros, rascunho no aparelho, recarga e gravação.
       await ir('#/questao-nova');
@@ -474,16 +476,18 @@ try {
       await dormir(300);
       nota('fluxo: erros ao cadastrar vazio', await js(`document.querySelectorAll('.pagina-form .aviso-edital li').length`));
       await digitar('.pagina-form input[placeholder^="ex.: Direito Const"]', 'Direito Penal');
-      await digitar('.pagina-form textarea[placeholder^="Cole"]', 'Qual é o prazo?');
-      await digitar('#qst-alt-A', 'Dez dias');
-      await digitar('#qst-alt-B', 'Vinte dias');
+      await digitar('#questao-texto', 'Qual é o prazo?\na) Dez dias\nb) Vinte dias\nc) Trinta dias');
+      await clicar('.qst-campo-unico .acoes button', '+ Alternativa');
+      nota('fluxo: + Alternativa (esperado o texto com "d) " no fim, cursor no fim, foco no campo)', await js(`(() => { const c = document.querySelector('#questao-texto'); return JSON.stringify(c.value.slice(-16)) + ' | cursor no fim: ' + (c.selectionStart === c.value.length) + ' | foco: ' + (document.activeElement === c); })()`));
+      await digitar('#questao-texto', 'Qual é o prazo?\na) Dez dias\nb) Vinte dias\nc) Trinta dias\nd) Um ano');
+      await dormir(300);
       await cmd('Page.reload');
       await dormir(800);
       await esperarApp();
-      nota('fluxo: rascunho depois de recarregar', await js(`document.querySelector('.pagina-form textarea[placeholder^="Cole"]')?.value + ' | aviso: ' + !!document.querySelector('.pagina-form .aviso-edital')`));
+      nota('fluxo: rascunho depois de recarregar', await js(`document.querySelector('#questao-texto')?.value + ' | aviso: ' + !!document.querySelector('.pagina-form .aviso-edital')`));
       await foto('questoes-fluxo-rascunho', ap);
       await js(`[...document.querySelectorAll('.qst-escolha')][0].querySelectorAll('.chip')[2].click()`);
-      await js(`[...document.querySelectorAll('.qst-escolha')][1].querySelectorAll('.chip')[1].click()`);
+      await js(`[...document.querySelectorAll('.qst-escolha')][1].querySelectorAll('.chip')[2].click()`);
       await clicar('.pagina-form .acoes button', 'Cadastrar questão');
       await dormir(600);
       nota('fluxo: foi para o detalhe', await js(`location.hash + ' | ' + document.querySelector('.pagina-questao h1')?.textContent + ' | ' + document.querySelector('.qst-selo')?.textContent`));
@@ -559,12 +563,9 @@ try {
       await dormir(800);
       await esperarApp();
       await foto('colar-vazio', ap);
-      await digitar('#colar-questao', qc);
-      await clicar('.colar-questao .acoes button', 'Separar as partes');
+      await digitar('#questao-texto', qc);
       await dormir(400);
-      nota('colar: resumo', await js(`document.querySelector('.colar-resumo')?.textContent`));
-      nota('colar: enunciado', await js(`document.querySelector('.pagina-form textarea[placeholder^="Cole ou"]')?.value`));
-      nota('colar: alternativas', await js(`[...document.querySelectorAll('.qst-alt-campo input')].map((i) => i.value)`));
+      nota('colar: prévia (esperado Separei assim, 4 alternativas)', await previa());
       nota('colar: banca/prova', await js(`[...document.querySelectorAll('.qst-duas input')].map((i) => i.value)`));
       nota('colar: resposta certa marcada', await js(`[...document.querySelectorAll('.qst-escolha')][1].querySelector('.chip.sel')?.textContent`));
       await foto('colar-separado', ap);
@@ -576,7 +577,7 @@ try {
       await js(`location.hash = '#/hoje'`);
       await js(`location.hash = ${JSON.stringify('#/questao-nova?texto=' + encodeURIComponent(t))}`);
       await dormir(900);
-      nota('link: resumo', await js(`document.querySelector('.colar-resumo')?.textContent`));
+      nota('link: prévia (esperado Separei assim, C e E)', await previa());
       nota('link: formato certo/errado', await js(`document.querySelector('.qst-filtros .chip.sel')?.textContent + ' | endereço: ' + location.hash`));
       await foto('colar-link', ap);
       // Texto longo e com "?" sem codificar no meio.
@@ -584,7 +585,14 @@ try {
       await js(`location.hash = '#/hoje'`);
       await js(`location.hash = '#/questao-nova?texto=Qual o prazo? A) um B) dois C) tres'`);
       await dormir(900);
-      nota('link: com ? solto', await js(`document.querySelector('.colar-resumo')?.textContent`));
+      nota('link: com ? solto (3 alternativas: esperado deixar para o Monitor)', `${await js(`document.querySelector('#questao-texto')?.value`)} | ${await previa()}`);
+      // Chega outra questão com o campo ocupado: pergunta antes de trocar.
+      await js(`location.hash = ${JSON.stringify('#/questao-nova?texto=' + encodeURIComponent(t))}`);
+      await dormir(600);
+      nota('link: chegou outra (esperado o aviso e o texto de antes)', await js(`document.querySelector('.pagina-form .aviso-edital[role=status]')?.textContent + ' | ' + document.querySelector('#questao-texto')?.value`));
+      await clicar('.pagina-form .aviso-edital button', 'Trocar pelo texto novo');
+      await dormir(400);
+      nota('link: depois de trocar', await previa());
     }
     if (quer('colar-compartilhar')) {
       // Android: o menu Compartilhar abre /?compartilhar=1&text=... (aqui, simulado abrindo o endereço).
@@ -595,9 +603,29 @@ try {
       await esperarApp();
       await dormir(500);
       nota('compartilhar: endereço depois', await js(`location.pathname + location.search + location.hash`));
-      nota('compartilhar: resumo', await js(`document.querySelector('.colar-resumo')?.textContent`));
-      nota('compartilhar: alternativas', await js(`[...document.querySelectorAll('.qst-alt-campo input')].map((i) => i.value)`));
+      nota('compartilhar: prévia (2 alternativas: esperado deixar para o Monitor)', await previa());
+      nota('compartilhar: banca/prova', await js(`[...document.querySelectorAll('.qst-duas input')].map((i) => i.value)`));
       await foto('colar-compartilhar', ap);
+    }
+    if (quer('texto-livre')) {
+      // Texto sem letras: o app não separa, avisa, e grava inteiro para o Monitor.
+      await js(`localStorage.setItem('revisemais:questoes', ${JSON.stringify(JSON.stringify(questoesExemplo()))}); localStorage.removeItem('revisemais:rascunho-questao:nova')`);
+      await ir('#/questao-nova');
+      await cmd('Page.reload');
+      await dormir(800);
+      await esperarApp();
+      nota('texto livre: repetiu da última questão', await js(`[...document.querySelectorAll('.pagina-form .cartao')].find((c) => c.textContent.includes('De que matéria'))?.querySelector('p.suave')?.textContent + ' | ' + [...document.querySelectorAll('.qst-duas input')].map((i) => i.value).join(' | ')`));
+      const livre = 'Qual é o prazo para impetrar mandado de segurança?\n30 dias\n60 dias\n120 dias\n180 dias';
+      await digitar('#questao-texto', livre);
+      await dormir(400);
+      nota('texto livre: prévia', await previa());
+      await foto('texto-livre', ap);
+      await clicar('.pagina-form .acoes button', 'Cadastrar questão');
+      await dormir(600);
+      nota('texto livre: foi para o detalhe', await js(`location.hash`));
+      nota('texto livre: gravado (esperado alternativas 0, texto igual, sem certa)', await js(`(() => { const q = JSON.parse(localStorage.getItem('revisemais:questoes')).questoes.find((x) => location.hash.endsWith(x.id)); return 'alternativas: ' + q.alternativas.length + ' | texto igual: ' + (q.texto_livre === ${JSON.stringify(livre)}) + ' | certa: "' + q.gabarito + '" | rascunho: ' + localStorage.getItem('revisemais:rascunho-questao:nova'); })()`));
+      await foto('texto-livre-detalhe', ap);
+      await js(`localStorage.setItem('revisemais:questoes', ${JSON.stringify(JSON.stringify(questoesExemplo()))})`);
     }
     if (quer('colar-iphone')) {
       // Ajuda do iPhone (só aparece no iPhone/iPad): simula o navegador do iPhone.

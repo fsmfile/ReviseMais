@@ -20,12 +20,15 @@ export interface Rascunho {
   texto: string;
   /** Ela disse que a separação do app está errada. */
   deixarParaOMonitor: boolean;
-  /** Vazio: não tocou nos botões (pode estar escrito no texto). */
+  /** Vazio: não tocou nos botões (pode estar escrito no texto). SEM_RESPOSTA: tocou em "Não lembro" ou "Não sei". */
   marcada: string;
   gabarito: string;
   comentario: string;
   pergunta: string;
 }
+
+/** Ela disse que não sabe, mesmo que o texto diga uma letra. */
+export const SEM_RESPOSTA = '-';
 
 export const rascunhoVazio = (): Rascunho => ({
   planoId: '',
@@ -46,6 +49,7 @@ export const rascunhoVazio = (): Rascunho => ({
 
 export function rascunhoDe(q: Questao): Rascunho {
   const texto = textoDaQuestao(q);
+  const lido = separarTexto(texto);
   return {
     planoId: q.plano_id ?? '',
     disciplinaId: q.disciplina_id ?? '',
@@ -57,9 +61,9 @@ export function rascunhoDe(q: Questao): Rascunho {
     formato: q.formato === 'certo_errado' ? 'certo_errado' : '',
     texto,
     // O app saberia separar e mesmo assim a questão espera: foi ela quem escolheu deixar.
-    deixarParaOMonitor: aguardaSeparacao(q) && separarTexto(texto).segura,
-    marcada: q.marcada ?? '',
-    gabarito: q.gabarito,
+    deixarParaOMonitor: aguardaSeparacao(q) && lido.segura,
+    marcada: q.marcada || (lido.marcada && SEM_RESPOSTA),
+    gabarito: q.gabarito || (lido.gabarito && SEM_RESPOSTA),
     comentario: q.comentario,
     pergunta: q.pergunta ?? '',
   };
@@ -83,6 +87,12 @@ export function lerRascunhoGuardado(j: unknown): Rascunho | null {
     texto: textoDaQuestao({ formato, enunciado: o.enunciado, alternativas }),
     mexeuNosDados: !!(r.planoId || r.materia || r.banca || r.prova),
   };
+}
+
+/** Vale guardar no aparelho? Só abrir o formulário (ou ele repetir os dados da última questão) não conta. */
+export function valeGuardar(r: Rascunho, inicial: Rascunho | null): boolean {
+  if (inicial) return JSON.stringify(r) !== JSON.stringify(inicial);
+  return r.mexeuNosDados || [r.texto, r.comentario, r.pergunta].some((t) => !!t.trim());
 }
 
 /** Questão nova já vem com plano, matéria, banca e prova da última cadastrada. O assunto não: muda de questão para questão. */
@@ -131,20 +141,27 @@ export function interpretar(r: Rascunho): Interpretacao {
   const { planoId, disciplinaId, assuntoId, materia, banca, prova } = r;
   let dados = { planoId, disciplinaId, assuntoId, materia, banca, prova };
   if (!r.mexeuNosDados) {
-    dados.banca = lido.banca || banca;
-    dados.prova = lido.prova || prova;
-    if (lido.materia && chave(lido.materia) !== chave(materia)) dados = { ...dados, planoId: '', disciplinaId: '', assuntoId: '', materia: lido.materia };
+    // Banca ou prova diferente no texto: é de outra prova, e a outra metade repetida não serve.
+    const outra = (doTexto: string, repetida: string) => !!doTexto && chave(doTexto) !== chave(repetida);
+    const outraProva = outra(lido.banca, banca) || outra(lido.prova, prova);
+    dados.banca = lido.banca || (outraProva ? '' : banca);
+    dados.prova = lido.prova || (outraProva ? '' : prova);
+    if (outra(lido.materia, materia)) dados = { ...dados, planoId: '', disciplinaId: '', assuntoId: '', materia: lido.materia };
   }
-  const respostas = { marcada: r.marcada || lido.marcada, gabarito: r.gabarito || lido.gabarito };
+  const separada = r.formato === 'certo_errado' || (lido.segura && !r.deixarParaOMonitor && (!r.formato || r.formato === lido.formato));
+  const formato = r.formato === 'certo_errado' ? r.formato : separada ? lido.formato : 'multipla';
+  // A letra do texto só vale no formato dela: "Certo" não é a alternativa C.
+  const doTexto = (letra: string) => (formato === lido.formato || (formato === 'certo_errado' && 'CE'.includes(letra)) ? letra : '');
+  const resposta = (tocada: string, letra: string) => (tocada === SEM_RESPOSTA ? '' : tocada || doTexto(letra));
+  const respostas = { marcada: resposta(r.marcada, lido.marcada), gabarito: resposta(r.gabarito, lido.gabarito) };
 
   if (r.formato === 'certo_errado') {
     const enunciado = lido.segura && lido.formato === 'certo_errado' ? lido.enunciado : tirarRespostas(r.texto).texto.trim();
     return { separada: true, formato: 'certo_errado', enunciado, alternativas: CERTO_ERRADO, ...respostas, ...dados };
   }
-  const separada = lido.segura && !r.deixarParaOMonitor && (!r.formato || r.formato === lido.formato);
   return separada
-    ? { separada, formato: lido.formato, enunciado: lido.enunciado, alternativas: lido.alternativas, ...respostas, ...dados }
-    : { separada, formato: 'multipla', enunciado: r.texto.trim(), alternativas: [], ...respostas, ...dados };
+    ? { separada, formato, enunciado: lido.enunciado, alternativas: lido.alternativas, ...respostas, ...dados }
+    : { separada, formato, enunciado: r.texto.trim(), alternativas: [], ...respostas, ...dados };
 }
 
 /** Mensagens (em português simples) do que falta para cadastrar. Lista vazia = pode salvar. */

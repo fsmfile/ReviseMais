@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { PreviaQuestao } from '../components/PreviaQuestao';
 import { href, ir } from '../lib/rota';
 import { useDados } from '../lib/store';
-import { LETRAS, montarQuestao, NOME_MONITOR, rascunhoDe, rascunhoVazio, validarRascunho, alternativasDe, type Rascunho } from '../lib/questoes';
+import { LETRAS, NOME_MONITOR, NOME_MONITOR_CAP, type Formato } from '../lib/questoes';
 import { salvarQuestao, useQuestoes } from '../lib/questoesStore';
-import { aplicarColada, LIMITE_ATALHO, LIMITE_COLADA, lerColada, resumoColada, temQuestao } from '../lib/colarQuestao';
+import { LIMITE_ATALHO, LIMITE_COLADA } from '../lib/colarQuestao';
+import { herdarDaUltima, interpretar, lerRascunhoGuardado, montarQuestao, rascunhoDe, rascunhoVazio, SEM_RESPOSTA, valeGuardar, validarRascunho, type Rascunho } from '../lib/rascunhoQuestao';
+import { porAlternativa } from '../lib/textoLivre';
 
 const chaveRascunho = (id?: string) => `revisemais:rascunho-questao:${id ?? 'nova'}`;
-function lerRascunho(id?: string): Rascunho | null {
+function lerRascunho(id: string | undefined, inicial: Rascunho | null): Rascunho | null {
   try {
-    const j = JSON.parse(localStorage.getItem(chaveRascunho(id)) ?? 'null');
-    return j && typeof j === 'object' ? { ...rascunhoVazio(), ...j } : null;
+    const r = lerRascunhoGuardado(JSON.parse(localStorage.getItem(chaveRascunho(id)) ?? 'null'));
+    return r && valeGuardar(r, inicial) ? r : null;
   } catch {
     return null;
   }
@@ -58,75 +62,93 @@ export function QuestaoForm({ id, texto }: { id?: string; texto?: string }) {
 
 function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | null; texto?: string }) {
   const { dados } = useDados();
+  const { questoes, carregando } = useQuestoes();
   // O rascunho do aparelho vale mais que a questão gravada: é o que a pessoa estava digitando.
-  const recuperado = useRef(lerRascunho(id));
+  const recuperado = useRef(lerRascunho(id, inicial));
   const [r, setR] = useState<Rascunho>(() => recuperado.current ?? inicial ?? rascunhoVazio());
-  const [visiveis, setVisiveis] = useState(() => Math.max(4, r.alternativas.map((t) => !!t.trim()).lastIndexOf(true) + 1));
   const [tentou, setTentou] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erroGravar, setErroGravar] = useState<string | null>(null);
   const [avisoRascunho, setAvisoRascunho] = useState(!!recuperado.current);
-  const [colada, setColada] = useState('');
-  const [resumo, setResumo] = useState('');
+  /** Questão que chegou pelo Compartilhar com o campo ocupado: a pessoa decide se troca. */
+  const [chegou, setChegou] = useState('');
   const textoTratado = useRef('');
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const focou = useRef(false);
 
   // Rascunho guardado no aparelho a cada digitação.
   useEffect(() => {
-    guardarRascunho(id, r);
-  }, [id, r]);
+    if (valeGuardar(r, inicial)) guardarRascunho(id, r);
+    else apagarRascunho(id);
+  }, [id, r, inicial]);
 
-  // Separa o texto da questão colada. `perguntar`: se já há questão escrita, confirma antes de trocar.
-  const separar = (bruto: string, perguntar: boolean) => {
-    let t = bruto;
-    let aviso = '';
-    if (t.length > LIMITE_COLADA) {
-      t = t.slice(0, LIMITE_COLADA);
-      aviso = ' O texto era muito grande e foi cortado: confira o final.';
-    }
-    const lida = lerColada(t);
-    if (!Object.keys(lida.rascunho).length) {
-      setResumo(resumoColada(lida));
-      return;
-    }
-    const jaTem = temQuestao(r);
-    let substituir = false;
-    if (jaTem && perguntar) substituir = window.confirm('Já tem uma questão escrita aqui. Quer trocar o enunciado e as alternativas pelo que você colou?');
-    const novo = aplicarColada(r, lida.rascunho, substituir);
-    if (jaTem && !substituir) {
-      const completou = novo.banca !== r.banca || novo.prova !== r.prova || novo.materia !== r.materia;
-      setResumo(`${perguntar ? 'Mantive a questão que já estava escrita.' : 'O formulário já tem uma questão escrita. Toque em "Separar as partes" para trocar.'}${completou ? ' Completei só banca, prova e matéria.' : ''}`);
-      setR(novo);
-      return;
-    }
-    setR(novo);
-    setVisiveis(Math.max(4, novo.alternativas.map((x) => !!x.trim()).lastIndexOf(true) + 1));
-    setColada('');
-    setResumo(resumoColada(lida) + aviso);
+  // Questão nova repete plano, matéria, banca e prova da última, quando as questões chegam.
+  const herdar = (x: Rascunho) => (id ? x : herdarDaUltima(x, questoes, dados.planos, dados.disciplinas));
+  const herdou = useRef(false);
+  useEffect(() => {
+    if (id || carregando || herdou.current || !questoes.length) return;
+    herdou.current = true;
+    setR(herdar);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, carregando, questoes]);
+
+  /** Outra questão no campo: o que era da anterior (respostas, formato, "deixe para o Monitor") não vale para ela. */
+  const trocarTexto = (t: string) => {
+    setR((x) => ({ ...x, texto: t, formato: '', marcada: '', gabarito: '', deixarParaOMonitor: false }));
+    setChegou('');
   };
 
   // Questão que chegou pelo Compartilhar (Android) ou pelo Atalho (iPhone): vem em `texto`.
   useEffect(() => {
     if (id || !texto || textoTratado.current === texto) return;
     textoTratado.current = texto;
-    setColada(texto);
-    separar(texto, false);
+    const t = texto.slice(0, LIMITE_COLADA);
+    if (!r.texto.trim()) trocarTexto(t);
+    else if (r.texto.trim() !== t.trim()) setChegou(t);
     // Tira o texto do endereço: recarregar a página não repete e o endereço não fica enorme.
     history.replaceState(null, '', `${location.pathname}${location.search}#/questao-nova`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, texto]);
 
+  // Ler o texto inteiro a cada tecla pode pesar: a prévia vem logo atrás da digitação.
+  const lento = useDeferredValue(r);
+  const i = useMemo(() => interpretar(lento), [lento]);
+  // Depois que ela mexe, os campos mostram o que ela digita; antes, o que veio do texto ou da última questão.
+  const d = r.mexeuNosDados ? r : i;
+  const repetiu = !id && !r.mexeuNosDados && (['materia', 'banca', 'prova'] as const).some((k) => r[k] && i[k] === r[k]);
+
   // Concurso encerrado não aparece para escolher (só se já for o da questão).
   const planos = useMemo(
-    () => dados.planos.filter((p) => !p.encerrado_em || p.id === r.planoId).sort((a, b) => a.ordem - b.ordem),
-    [dados.planos, r.planoId],
+    () => dados.planos.filter((p) => !p.encerrado_em || p.id === d.planoId).sort((a, b) => a.ordem - b.ordem),
+    [dados.planos, d.planoId],
   );
-  const disciplinas = useMemo(() => dados.disciplinas.filter((d) => d.plano_id === r.planoId).sort((a, b) => a.ordem - b.ordem), [dados.disciplinas, r.planoId]);
-  const assuntos = useMemo(() => dados.assuntos.filter((a) => a.disciplina_id === r.disciplinaId).sort((a, b) => a.ordem - b.ordem), [dados.assuntos, r.disciplinaId]);
+  const disciplinas = useMemo(() => dados.disciplinas.filter((x) => x.plano_id === d.planoId).sort((a, b) => a.ordem - b.ordem), [dados.disciplinas, d.planoId]);
+  const assuntos = useMemo(() => dados.assuntos.filter((a) => a.disciplina_id === d.disciplinaId).sort((a, b) => a.ordem - b.ordem), [dados.assuntos, d.disciplinaId]);
 
   const mudar = (p: Partial<Rascunho>) => setR((x) => ({ ...x, ...p }));
-  const letrasValidas = alternativasDe(r).map((a) => a.letra);
-  const erros = validarRascunho(r);
-  const letrasMostradas = r.formato === 'certo_errado' ? ['C', 'E'] : LETRAS.slice(0, visiveis);
+  /** Mexeu em plano, matéria, banca ou prova: grava o que está na tela, e o texto não troca mais nada. */
+  const mudarDados = (p: Partial<Rascunho>) =>
+    setR((x) => {
+      const { planoId, disciplinaId, assuntoId, materia, banca, prova } = interpretar(x);
+      return { ...x, planoId, disciplinaId, assuntoId, materia, banca, prova, ...p, mexeuNosDados: true };
+    });
+  const mudarFormato = (formato: Formato) => {
+    if (formato !== i.formato || formato !== r.formato) mudar({ formato, ...(formato !== i.formato ? { marcada: '', gabarito: '' } : {}) });
+  };
+  const erros = tentou ? validarRascunho(lento) : [];
+  const letrasMostradas = i.separada ? i.alternativas.map((a) => a.letra) : [...LETRAS];
+  const nomeDaLetra = (l: string) => (i.formato === 'certo_errado' ? (l === 'C' ? 'Certo' : 'Errado') : l);
+
+  const maisAlternativa = () => {
+    const el = campo.current;
+    if (!el) return;
+    // Quem ainda não tocou no campo não escolheu lugar: vai para o fim do texto.
+    const novo = porAlternativa(r.texto, focou.current ? el.selectionStart : r.texto.length);
+    el.focus();
+    if (!novo) return;
+    flushSync(() => mudar({ texto: novo.texto }));
+    el.setSelectionRange(novo.cursor, novo.cursor);
+  };
 
   const salvar = async () => {
     setTentou(true);
@@ -146,17 +168,8 @@ function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | n
 
   const descartar = () => {
     apagarRascunho(id);
-    setR(inicial ?? rascunhoVazio());
-    setVisiveis(4);
+    setR(inicial ?? herdar(rascunhoVazio()));
     setAvisoRascunho(false);
-  };
-
-  const alternativa = (i: number, texto: string) => mudar({ alternativas: r.alternativas.map((t, j) => (j === i ? texto : t)) });
-  const tirar = () => {
-    const i = visiveis - 1;
-    const letra = LETRAS[i];
-    mudar({ alternativas: r.alternativas.map((t, j) => (j === i ? '' : t)), marcada: r.marcada === letra ? '' : r.marcada, gabarito: r.gabarito === letra ? '' : r.gabarito });
-    setVisiveis(visiveis - 1);
   };
 
   return (
@@ -166,45 +179,53 @@ function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | n
       </p>
       <h1>{id ? 'Editar questão' : 'Cadastrar questão'}</h1>
       <p className="suave">
-        Copie a questão como estava na prova e conte o que você estudou sobre ela. {NOME_MONITOR} confere a resposta e comenta depois. Enquanto não comentar, você pode editar.
+        Copie a questão como estava na prova e conte o que você estudou sobre ela. {NOME_MONITOR_CAP} confere a resposta e comenta depois. Enquanto não comentar, você pode editar.
       </p>
-      {!id && (
-        <section className="cartao colar-questao">
-          <h2>Colar a questão</h2>
-          <p className="suave">Copie a questão inteira (no QConcursos ou em outro site) e cole aqui: o app separa enunciado e alternativas.</p>
-          <textarea
-            id="colar-questao"
-            rows={5}
-            value={colada}
-            onChange={(e) => setColada(e.target.value)}
-            aria-label="Texto da questão copiada"
-            placeholder="Cole aqui o texto da questão."
-          />
-          <div className="acoes">
-            <button onClick={() => separar(colada, true)} disabled={!colada.trim()}>
-              Separar as partes
-            </button>
-          </div>
-          {resumo && (
-            <p className="colar-resumo" role="status">
-              {resumo}
-            </p>
-          )}
-          <AjudaColar />
-        </section>
-      )}
       {avisoRascunho && (
         <p className="aviso-edital">
           Recuperei o que você estava escrevendo. <button className="link" onClick={descartar}>Descartar e começar de novo</button>
         </p>
       )}
+      {chegou && (
+        <p className="aviso-edital" role="status">
+          Chegou outra questão pelo Compartilhar.{' '}
+          <button type="button" className="link" onClick={() => trocarTexto(chegou)}>
+            Trocar pelo texto novo
+          </button>
+        </p>
+      )}
+
+      <section className="cartao qst-campo-unico">
+        <h2>A questão</h2>
+        <label htmlFor="questao-texto">Escreva ou cole a questão do seu jeito</label>
+        <textarea
+          id="questao-texto"
+          ref={campo}
+          rows={10}
+          maxLength={LIMITE_COLADA}
+          value={r.texto}
+          onFocus={() => (focou.current = true)}
+          onChange={(e) => mudar({ texto: e.target.value, ...(e.target.value.trim() ? {} : { deixarParaOMonitor: false }) })}
+          placeholder={'Qual é o prazo para...\na) 5 dias\nb) 15 dias\nmarquei a, certa b'}
+        />
+        {r.texto.length >= LIMITE_COLADA && <p className="erro-texto">O texto chegou ao tamanho máximo. Confira o final.</p>}
+        <div className="acoes">
+          {/* Sem tirar o foco do campo: no celular o teclado fecharia. */}
+          <button type="button" className="secundario pequeno" onMouseDown={(e) => e.preventDefault()} onClick={maisAlternativa}>
+            + Alternativa
+          </button>
+        </div>
+        <PreviaQuestao i={i} r={lento} aoMudar={mudar} />
+        <AjudaColar />
+      </section>
 
       <section className="cartao">
         <h2>De que matéria é?</h2>
+        {repetiu && <p className="suave">Repeti da sua última questão. Confira.</p>}
         {planos.length > 0 && (
           <label>
             Plano de estudo (opcional)
-            <select value={r.planoId} onChange={(e) => mudar({ planoId: e.target.value, disciplinaId: '', assuntoId: '' })}>
+            <select value={d.planoId} onChange={(e) => mudarDados({ planoId: e.target.value, disciplinaId: '', assuntoId: '' })}>
               <option value="">Nenhum: vou escrever a matéria</option>
               {planos.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -214,26 +235,26 @@ function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | n
             </select>
           </label>
         )}
-        {r.planoId ? (
+        {d.planoId ? (
           <>
             <label>
               Matéria
               <select
-                value={r.disciplinaId}
-                onChange={(e) => mudar({ disciplinaId: e.target.value, assuntoId: '', materia: disciplinas.find((d) => d.id === e.target.value)?.nome ?? '' })}
+                value={d.disciplinaId}
+                onChange={(e) => mudarDados({ disciplinaId: e.target.value, assuntoId: '', materia: disciplinas.find((x) => x.id === e.target.value)?.nome ?? '' })}
               >
                 <option value="">Escolha a matéria</option>
-                {disciplinas.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.nome}
+                {disciplinas.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.nome}
                   </option>
                 ))}
               </select>
             </label>
-            {r.disciplinaId && assuntos.length > 0 && (
+            {d.disciplinaId && assuntos.length > 0 && (
               <label>
                 Assunto (opcional)
-                <select value={r.assuntoId} onChange={(e) => mudar({ assuntoId: e.target.value })}>
+                <select value={d.assuntoId} onChange={(e) => mudarDados({ assuntoId: e.target.value })}>
                   <option value="">Sem assunto específico</option>
                   {assuntos.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -248,83 +269,56 @@ function Formulario({ id, inicial, texto }: { id?: string; inicial: Rascunho | n
         ) : (
           <label>
             Matéria
-            <input value={r.materia} onChange={(e) => mudar({ materia: e.target.value })} placeholder="ex.: Direito Constitucional" />
+            <input value={d.materia} onChange={(e) => mudarDados({ materia: e.target.value })} placeholder="ex.: Direito Constitucional" />
           </label>
         )}
         <div className="qst-duas">
           <label>
             Banca (opcional)
-            <input value={r.banca} onChange={(e) => mudar({ banca: e.target.value })} placeholder="ex.: FGV" />
+            <input value={d.banca} onChange={(e) => mudarDados({ banca: e.target.value })} placeholder="ex.: FGV" />
           </label>
           <label>
             Prova (opcional)
-            <input value={r.prova} onChange={(e) => mudar({ prova: e.target.value })} placeholder="ex.: 41º Exame de Ordem" />
+            <input value={d.prova} onChange={(e) => mudarDados({ prova: e.target.value })} placeholder="ex.: 41º Exame de Ordem" />
           </label>
         </div>
-      </section>
-
-      <section className="cartao">
-        <h2>A questão</h2>
-        <div className="qst-filtros" role="group" aria-label="Formato">
-          <button className={`chip ${r.formato === 'multipla' ? 'sel' : ''}`} aria-pressed={r.formato === 'multipla'} onClick={() => mudar({ formato: 'multipla', marcada: '', gabarito: '' })}>
-            Múltipla escolha
-          </button>
-          <button className={`chip ${r.formato === 'certo_errado' ? 'sel' : ''}`} aria-pressed={r.formato === 'certo_errado'} onClick={() => mudar({ formato: 'certo_errado', marcada: '', gabarito: '' })}>
-            Certo ou Errado
-          </button>
-        </div>
-        <label>
-          Enunciado
-          <textarea rows={5} value={r.enunciado} onChange={(e) => mudar({ enunciado: e.target.value })} placeholder="Cole ou escreva o enunciado completo." />
-        </label>
-        {r.formato === 'multipla' && (
-          <>
-            {LETRAS.slice(0, visiveis).map((l, i) => (
-              <label key={l} className="qst-alt-campo">
-                Alternativa {l}
-                <input id={`qst-alt-${l}`} value={r.alternativas[i]} onChange={(e) => alternativa(i, e.target.value)} />
-              </label>
-            ))}
-            <div className="acoes">
-              {visiveis < 5 && (
-                <button className="secundario pequeno" onClick={() => setVisiveis(visiveis + 1)}>
-                  Pôr alternativa {LETRAS[visiveis]}
-                </button>
-              )}
-              {visiveis > 2 && (
-                <button className="secundario pequeno" onClick={tirar}>
-                  Tirar alternativa {LETRAS[visiveis - 1]}
-                </button>
-              )}
-            </div>
-          </>
-        )}
       </section>
 
       <section className="cartao">
         <h2>Respostas</h2>
+        <div className="qst-filtros" role="group" aria-label="Formato">
+          {(['multipla', 'certo_errado'] as const).map((f) => (
+            <button key={f} type="button" className={`chip ${i.formato === f ? 'sel' : ''}`} aria-pressed={i.formato === f} onClick={() => mudarFormato(f)}>
+              {f === 'multipla' ? 'Múltipla escolha' : 'Certo ou Errado'}
+            </button>
+          ))}
+        </div>
         <fieldset className="qst-escolha">
           <legend>O que você marcou (opcional)</legend>
           <div className="qst-filtros">
-            <button className={`chip ${r.marcada === '' ? 'sel' : ''}`} aria-pressed={r.marcada === ''} onClick={() => mudar({ marcada: '' })}>
+            <button type="button" className={`chip ${i.marcada === '' ? 'sel' : ''}`} aria-pressed={i.marcada === ''} onClick={() => mudar({ marcada: SEM_RESPOSTA })}>
               Não lembro
             </button>
             {letrasMostradas.map((l) => (
-              <button key={l} className={`chip ${r.marcada === l ? 'sel' : ''}`} aria-pressed={r.marcada === l} onClick={() => mudar({ marcada: l })} disabled={r.formato === 'multipla' && !letrasValidas.includes(l)}>
-                {r.formato === 'certo_errado' ? (l === 'C' ? 'Certo' : 'Errado') : l}
+              <button type="button" key={l} className={`chip ${i.marcada === l ? 'sel' : ''}`} aria-pressed={i.marcada === l} onClick={() => mudar({ marcada: l })}>
+                {nomeDaLetra(l)}
               </button>
             ))}
           </div>
         </fieldset>
         <fieldset className="qst-escolha">
-          <legend>Qual é a resposta certa</legend>
+          <legend>Qual é a resposta certa (opcional)</legend>
           <div className="qst-filtros">
+            <button type="button" className={`chip ${i.gabarito === '' ? 'sel' : ''}`} aria-pressed={i.gabarito === ''} onClick={() => mudar({ gabarito: SEM_RESPOSTA })}>
+              Não sei
+            </button>
             {letrasMostradas.map((l) => (
-              <button key={l} className={`chip ${r.gabarito === l ? 'sel' : ''}`} aria-pressed={r.gabarito === l} onClick={() => mudar({ gabarito: l })} disabled={r.formato === 'multipla' && !letrasValidas.includes(l)}>
-                {r.formato === 'certo_errado' ? (l === 'C' ? 'Certo' : 'Errado') : l}
+              <button type="button" key={l} className={`chip ${i.gabarito === l ? 'sel' : ''}`} aria-pressed={i.gabarito === l} onClick={() => mudar({ gabarito: l })}>
+                {nomeDaLetra(l)}
               </button>
             ))}
           </div>
+          <p className="suave pequeno">Se você não disser, {NOME_MONITOR} descobre.</p>
         </fieldset>
       </section>
 
@@ -401,7 +395,7 @@ function AjudaColar() {
         <details>
           <summary>Mandar do Android pelo menu Compartilhar</summary>
           <p className="suave">
-            Com o EstudeMais instalado na tela inicial (menu do Chrome, "Instalar app"), selecione o texto da questão no QConcursos, toque em Compartilhar e escolha EstudeMais. O formulário abre já com a questão separada.
+            Com o EstudeMais instalado na tela inicial (menu do Chrome, "Instalar app"), selecione o texto da questão no QConcursos, toque em Compartilhar e escolha EstudeMais. O formulário abre já com o texto da questão.
           </p>
         </details>
       )}

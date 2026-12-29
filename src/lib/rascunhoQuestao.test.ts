@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aguardaSeparacao, CERTO_ERRADO, type Questao } from './questoes';
-import { herdarDaUltima, interpretar, lerRascunhoGuardado, montarQuestao, rascunhoDe, rascunhoVazio, validarRascunho } from './rascunhoQuestao';
+import { herdarDaUltima, interpretar, lerRascunhoGuardado, montarQuestao, rascunhoDe, rascunhoVazio, SEM_RESPOSTA, valeGuardar, validarRascunho } from './rascunhoQuestao';
 import type { Disciplina, Plano } from './types';
 
 const Q = 'Qual o prazo do mandado de segurança?';
@@ -49,6 +49,33 @@ describe('formato', () => {
   });
   it('múltipla tocada num texto que parecia certo ou errado: fica para o Monitor', () => {
     expect(interpretar({ ...base('Banca: Cebraspe\nJulgue o item.'), formato: 'multipla' })).toMatchObject({ separada: false, formato: 'multipla', alternativas: [] });
+  });
+  it('trocar o formato não leva a letra do outro: "Gabarito: Certo" não vira C de múltipla, "gabarito: B" não vira nada em certo ou errado', () => {
+    expect(interpretar({ ...base('Julgue o item.\nGabarito: Certo'), formato: 'multipla' })).toMatchObject({ separada: false, gabarito: '' });
+    expect(interpretar({ ...base('O ato é nulo.\ngabarito: b'), formato: 'certo_errado' })).toMatchObject({ gabarito: '' });
+    expect(interpretar({ ...base('O ato é nulo.\ngabarito: c'), formato: 'certo_errado' })).toMatchObject({ gabarito: 'C' });
+  });
+});
+
+describe('"Não lembro" e "Não sei" tocados', () => {
+  it('valem mais que o texto, e continuam valendo ao editar', () => {
+    const r = { ...base(`${SEGURO}\nmarquei a, certa b`), marcada: SEM_RESPOSTA, gabarito: SEM_RESPOSTA };
+    expect(validarRascunho(r)).toEqual([]);
+    expect(montarQuestao(r)).toMatchObject({ marcada: null, gabarito: '' });
+    expect(montarQuestao(rascunhoDe(gravada(r)))).toMatchObject({ marcada: null, gabarito: '' });
+  });
+});
+
+describe('guardar no aparelho', () => {
+  it('questão nova: só depois que a pessoa escreveu ou mexeu em algo; os dados repetidos sozinhos não contam', () => {
+    expect(valeGuardar(rascunhoVazio(), null)).toBe(false);
+    expect(valeGuardar({ ...rascunhoVazio(), materia: 'Direito Civil', banca: 'FGV' }, null)).toBe(false);
+    expect(valeGuardar({ ...rascunhoVazio(), texto: ' \n' }, null)).toBe(false);
+    for (const p of [{ texto: 'x' }, { comentario: 'x' }, { pergunta: 'x' }, { mexeuNosDados: true }]) expect(valeGuardar({ ...rascunhoVazio(), ...p }, null)).toBe(true);
+  });
+  it('edição: só se ficou diferente do que está gravado', () => {
+    expect(valeGuardar(base(), base())).toBe(false);
+    expect(valeGuardar({ ...base(), texto: '' }, base())).toBe(true);
   });
 });
 
@@ -126,6 +153,12 @@ describe('repetir os dados da última questão', () => {
     const r = { ...base(CAB + SEGURO), banca: 'FCC', prova: 'X' };
     expect(interpretar(r)).toMatchObject({ banca: 'FGV', prova: 'FGV - 2024 - OAB - Exame XLI - Primeira Fase' });
     expect(interpretar({ ...r, banca: '', mexeuNosDados: true })).toMatchObject({ banca: '', prova: 'X' });
+  });
+  it('banca ou prova diferente no texto: a outra não é repetida, porque é de outra prova', () => {
+    const r = { ...base(`Banca: FGV\n${SEGURO}`), banca: 'FCC', prova: 'TJSP 2024' };
+    expect(interpretar(r)).toMatchObject({ banca: 'FGV', prova: '' });
+    expect(interpretar({ ...r, banca: 'fgv' })).toMatchObject({ banca: 'FGV', prova: 'TJSP 2024' });
+    expect(interpretar({ ...r, texto: `Prova: OAB 41\n${SEGURO}` })).toMatchObject({ banca: '', prova: 'OAB 41' });
   });
   it('matéria diferente no texto solta o plano repetido; a mesma matéria mantém', () => {
     const r = { ...base(CAB + SEGURO), planoId: 'p1', disciplinaId: 'd1', materia: 'Direito Civil' };

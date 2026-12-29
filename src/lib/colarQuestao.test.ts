@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarColada, enderecoDaQuestaoColada, lerColada, lerQuestaoColada, resumoColada, temQuestao, textoCompartilhado } from './colarQuestao';
-import { rascunhoVazio } from './questoes';
+import { enderecoDaQuestaoColada, lerColada, lerQuestaoColada, textoCompartilhado } from './colarQuestao';
 
 const CAB = 'Ano: 2024 Banca: FGV Órgão: OAB Prova: FGV - 2024 - OAB - Exame de Ordem Unificado XLI - Primeira Fase';
 
@@ -320,59 +319,6 @@ describe('lerQuestaoColada: lixo de site e textos que não são questão', () =>
   it('última alternativa gigante gera aviso', () => {
     const { avisos } = lerColada(`Pergunta?\nA) um\nB) ${'texto '.repeat(150)}`);
     expect(avisos.some((a) => /última alternativa/.test(a))).toBe(true);
-  });
-});
-
-describe('resumoColada', () => {
-  it('lista o que foi separado', () => {
-    expect(resumoColada(lerColada(`${CAB}\nPergunta?\nA) um\nB) dois\nC) três\nD) quatro`))).toBe('Separado: enunciado, 4 alternativas, banca FGV, prova. Confira e marque o que você respondeu.');
-  });
-  it('inclui a resposta certa', () => {
-    expect(resumoColada(lerColada('Pergunta?\nA) um\nB) dois\nGab. B'))).toContain('resposta certa B');
-    expect(resumoColada(lerColada('Banca: Cebraspe\nO ato é nulo.\nGab. C'))).toContain('resposta certa Certo');
-  });
-  it('diz quando não separou nada', () => {
-    expect(resumoColada(lerColada(''))).toMatch(/Não consegui separar/);
-  });
-});
-
-describe('aplicarColada', () => {
-  const colada = lerColada(`${CAB}\nPergunta?\nA) um\nB) dois\nGab. B`).rascunho;
-  it('preenche formulário vazio', () => {
-    const r = aplicarColada(rascunhoVazio(), colada, false);
-    expect(r.enunciado).toBe('Pergunta?');
-    expect(r.alternativas.slice(0, 2)).toEqual(['um', 'dois']);
-    expect(r.gabarito).toBe('B');
-    expect(r.banca).toBe('FGV');
-    expect(temQuestao(r)).toBe(true);
-  });
-  it('não sobrescreve questão já escrita sem permissão, mas completa o que estava vazio', () => {
-    const atual = { ...rascunhoVazio(), enunciado: 'Já escrevi isto', banca: 'Minha banca' };
-    const r = aplicarColada(atual, colada, false);
-    expect(r.enunciado).toBe('Já escrevi isto');
-    expect(r.alternativas).toEqual(['', '', '', '', '']);
-    expect(r.banca).toBe('Minha banca');
-    expect(r.prova).toContain('Exame de Ordem');
-  });
-  it('com permissão, troca a questão e limpa o que marcou', () => {
-    const atual = { ...rascunhoVazio(), enunciado: 'Já escrevi isto', alternativas: ['x', 'y', '', '', ''], marcada: 'A', gabarito: 'A' };
-    const r = aplicarColada(atual, colada, true);
-    expect(r.enunciado).toBe('Pergunta?');
-    expect(r.marcada).toBe('');
-    expect(r.gabarito).toBe('B');
-  });
-  it('certo ou errado troca o formato', () => {
-    const r = aplicarColada(rascunhoVazio(), lerColada('Banca: Cebraspe\nO ato é nulo.\nGab. E').rascunho, false);
-    expect(r.formato).toBe('certo_errado');
-    expect(r.gabarito).toBe('E');
-  });
-  it('matéria escolhida de um plano não é trocada', () => {
-    const r = aplicarColada({ ...rascunhoVazio(), planoId: 'p1', materia: '' }, { materia: 'Direito Civil' }, false);
-    expect(r.materia).toBe('');
-  });
-  it('texto sem nada não muda o formulário', () => {
-    const atual = { ...rascunhoVazio(), enunciado: 'x' };
-    expect(aplicarColada(atual, {}, true)).toEqual(atual);
   });
 });
 

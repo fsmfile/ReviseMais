@@ -15,7 +15,8 @@ vi.mock('./backend', () => ({
 }));
 
 import { carregar, estadoAtual, pedirRevisao, salvarQuestao } from './questoesStore';
-import { montarQuestao, rascunhoVazio, type Questao } from './questoes';
+import type { Questao } from './questoes';
+import { montarQuestao, rascunhoVazio } from './rascunhoQuestao';
 import type { PedidoRevisao } from './pedidosRevisao';
 
 /** Cliente falso: cada tabela e cada RPC devolve o que o teste mandar; guarda as chamadas. */
@@ -51,7 +52,7 @@ function criarCliente(tabelas: Record<string, Gerador>, rpcs: Record<string, (ar
 }
 
 const questao = (id: string, status: Questao['status']): Questao => ({
-  ...montarQuestao({ ...rascunhoVazio(), materia: 'Direito Penal', enunciado: 'Qual é o prazo?', alternativas: ['Dez dias', 'Vinte dias', '', '', ''], gabarito: 'A' })!,
+  ...montarQuestao({ ...rascunhoVazio(), materia: 'Direito Penal', texto: 'Qual é o prazo?\na) Dez dias\nb) Vinte dias', gabarito: 'A' })!,
   id,
   protocolo: `EM-${id.toUpperCase()}AAA`,
   status,
@@ -174,7 +175,7 @@ describe('pedir revisão', () => {
 });
 
 describe('editar questão travada', () => {
-  const dados = montarQuestao({ ...rascunhoVazio(), materia: 'Direito Penal', enunciado: 'Outro texto', alternativas: ['Um', 'Dois', '', '', ''], gabarito: 'B' })!;
+  const dados = montarQuestao({ ...rascunhoVazio(), materia: 'Direito Penal', texto: 'Outro texto\na) Um\nb) Dois', gabarito: 'B' })!;
   const MENSAGEM = 'Esta questão já foi comentada ou está em revisão e não pode mais ser editada.';
   it('o banco recusa com questao_congelada: a mensagem de questão travada', async () => {
     criarCliente({ questoes: () => ({ data: null, error: { message: 'questao_congelada', code: 'P0001' } }) }, {});
@@ -215,7 +216,7 @@ describe('modo local (telas de exemplo)', () => {
   it('pendente com revisão não pode ser editada', async () => {
     guardado['revisemais:questoes'] = JSON.stringify({ questoes: [questao('q2', 'pendente')], aprendizados: [], revisoes: [revisao('q2', 'liberada')] });
     await carregar();
-    await expect(salvarQuestao('q2', montarQuestao({ ...rascunhoVazio(), materia: 'X', enunciado: 'Y', alternativas: ['a', 'b', '', '', ''], gabarito: 'A' })!)).rejects.toThrow(
+    await expect(salvarQuestao('q2', montarQuestao({ ...rascunhoVazio(), materia: 'X', texto: 'Y\na) a\nb) b', gabarito: 'A' })!)).rejects.toThrow(
       'Esta questão já foi comentada ou está em revisão e não pode mais ser editada.',
     );
   });

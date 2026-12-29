@@ -247,7 +247,7 @@ button.fantasma:hover, .botao.fantasma:hover { background: var(--superficie-2); 
 .qst-grupo h2 { display: flex; align-items: center; gap: 0.5rem; margin-top: 1.2rem; }
 .qst-anotar textarea { resize: vertical; }
 @media (max-width: 520px) { .qst-duas { grid-template-columns: 1fr; } }
-.qst-escolha .chip { min-width: 44px; min-height: 44px; justify-content: center; }
+.qst-escolha .chip, .pagina-form .chip { min-width: 44px; min-height: 44px; justify-content: center; }
 .qst-form-acoes button.pequeno, .pagina-form .acoes .pequeno { min-height: 44px; }
 .qst-itens a, .qst-abas a, .qst-aprend-pe a { display: inline-block; padding: 0.45rem 0; }
 .qst-aprend-pe button.link { min-height: 36px; }
@@ -255,9 +255,16 @@ button.fantasma:hover, .botao.fantasma:hover { background: var(--superficie-2); 
 .qst-resposta h3 { font-size: 0.95rem; margin: 0.8rem 0 0.4rem; }
 .qst-fora { background: var(--amarelo-fundo); border: 1px solid var(--amarelo); border-radius: 8px; padding: 0.5rem 0.8rem; margin: 0 0 0.6rem; }
 
-/* Colar a questão (formulário de questão nova) */
-.colar-questao textarea { width: 100%; box-sizing: border-box; }
-.colar-resumo { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(31, 58, 95, 0.08); font-weight: 600; }
+/* A questão num campo só (formulário) */
+.qst-campo-unico > label { margin-bottom: 0.25rem; }
+.qst-campo-unico textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.qst-campo-unico .acoes { margin-top: 0.5rem; }
+.qst-previa { margin-top: 0.8rem; padding: 0.6rem 0.8rem; border-radius: 10px; background: var(--superficie-2); }
+.qst-previa.separada { background: none; border: 1px solid var(--verde); }
+.qst-previa h3 { margin: 0 0 0.4rem; font-size: 0.95rem; color: var(--verde); }
+.qst-previa p { margin: 0; }
+.qst-previa p.qst-enunciado { margin-bottom: 0.6rem; }
+.qst-previa .link { min-height: 44px; }
 .colar-ajuda { margin-top: 10px; }
 .colar-ajuda details { margin-top: 6px; }
 .colar-ajuda summary { cursor: pointer; font-weight: 600; padding: 10px 0; min-height: 20px; }
