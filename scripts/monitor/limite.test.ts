@@ -102,6 +102,20 @@ describe('agendado.ps1', () => {
     for (const l of chamadas) expect(l).toMatch(/& \$node scripts\/monitor\/com-limite\.mjs \$\w+ /);
   });
 
+  it('põe as leis no PC em dia antes do Claude, e segue sem elas se falhar', () => {
+    const linhas = semComentarios.split('\n');
+    const leis = linhas.findIndex((l) => l.includes('leis.mjs'));
+    expect(leis).toBeGreaterThan(0);
+    expect(leis).toBeLessThan(linhas.findIndex((l) => l.includes('Rodar-Claude @')));
+    expect(linhas.slice(leis, leis + 6).join('\n')).not.toMatch(/\bexit\b/);
+  });
+
+  it('chama o Claude só pelo comentar.mjs, que o deixa preso, e o pedido de correção vai por arquivo', () => {
+    expect(semComentarios).toMatch(/\$node scripts\/monitor\/comentar\.mjs --programa \$claude @pedido/);
+    expect(semComentarios).not.toMatch(/ -p \$/);
+    expect(semComentarios).toMatch(/Rodar-Claude @\('--pedido', \$arqPedido\) \$LIMITE_CORRECAO/);
+  });
+
   it('o Claude encerrado pelo limite vai para o log e para os avisos, e a rodada segue para conferir e gravar', () => {
     const bloco = semComentarios.match(/function Rodar-Claude[\s\S]*?\n}/)?.[0] ?? '';
     const passou = bloco.match(/if \(\$c -eq 124\) \{[\s\S]*?\n  }/)?.[0] ?? '';
@@ -121,7 +135,7 @@ describe('agendado.ps1', () => {
 
   it('a soma dos piores casos cabe nas 2 h que o Agendador dá à tarefa', () => {
     const piorCaso =
-      numero('LIMITE_CHECAGEM') + numero('LIMITE_CLAUDE_MAXIMO') + numero('LIMITE_CORRECAO') + 2 * numero('LIMITE_APLICAR');
+      numero('LIMITE_CHECAGEM') + numero('LIMITE_LEIS') + numero('LIMITE_CLAUDE_MAXIMO') + numero('LIMITE_CORRECAO') + 2 * numero('LIMITE_APLICAR');
     expect(piorCaso).toBeLessThan(2 * 60 * 60);
     expect(numero('LIMITE_CHECAGEM')).toBeGreaterThan((5 * LIMITE_MS) / 1000); // a checagem faz até 5 consultas, uma depois da outra
     expect(numero('LIMITE_CLAUDE')).toBeLessThanOrEqual(numero('LIMITE_CLAUDE_MAXIMO'));
