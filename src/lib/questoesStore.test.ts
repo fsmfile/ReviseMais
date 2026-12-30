@@ -117,11 +117,37 @@ describe('carregar com o banco de antes da 0012', () => {
     await carregar();
     expect(estadoAtual().revisoes).toEqual([revisao('q1', 'mantida')]);
     expect(estadoAtual().podeRepetir).toBe(true);
-    expect(chamadas).toEqual([['minhas_regras', undefined]]);
+    expect(chamadas).toEqual([
+      ['minhas_regras', undefined],
+      ['minha_cota_do_monitor', undefined],
+    ]);
     for (const valor of [false, 'true', null]) {
       criarCliente({ questoes: ok([]), aprendizados: ok([]) }, { minhas_regras: () => ({ data: { 'revisao.repetir_depois_de_mantida': valor }, error: null }) });
       await carregar();
       expect(estadoAtual().podeRepetir).toBe(false);
+    }
+  });
+});
+
+describe('a cota do Monitor no mês', () => {
+  const cota = { garantidas: 3, bonus: 3, usadas: 2, restam: 4, volta_em: '2027-01-01' };
+  const tabelas = { questoes: ok([questao('q1', 'pendente')]), aprendizados: ok([]) };
+  it('lê a da pessoa; null do banco (cobrança desligada) é sem limite', async () => {
+    criarCliente(tabelas, { minha_cota_do_monitor: () => ({ data: cota, error: null }) });
+    await carregar();
+    expect(estadoAtual().cota).toEqual(cota);
+    criarCliente(tabelas, { minha_cota_do_monitor: () => ({ data: null, error: null }) });
+    await carregar();
+    expect(estadoAtual().cota).toBeNull();
+  });
+  it('banco sem a 020 ou rede caindo: as questões carregam sem falar em cota', async () => {
+    const semRede: Record<string, () => Promise<Resposta>> = { minha_cota_do_monitor: () => Promise.reject(new Error('Failed to fetch')) };
+    for (const rpcs of [{}, semRede]) {
+      criarCliente(tabelas, rpcs);
+      await carregar();
+      expect(estadoAtual().questoes).toHaveLength(1);
+      expect(estadoAtual().cota).toBeNull();
+      expect(estadoAtual().erro).toBeNull();
     }
   });
 });

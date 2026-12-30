@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { href, ir } from '../lib/rota';
 import { AVISO_IA, DO_MONITOR, aguardaSeparacao, estadoDe, lerComentarioMonitor, NOME_MONITOR, NOME_MONITOR_CAP, type ComentarioMonitor, type Questao as TQuestao, type RespostaPergunta } from '../lib/questoes';
 import { excluirQuestao, marcarLida, useQuestoes } from '../lib/questoesStore';
+import { avisoDaCota, seloDaCota } from '../lib/cotaMonitor';
 import { perguntaLiberada, perguntaNegada, situacaoDaQuestao, ultimaRevisao, type AlvoRevisao, type PedidoRevisao, type SituacaoDaQuestao } from '../lib/pedidosRevisao';
 import { Fala } from '../components/Fala';
 import { Rosto } from '../components/Rosto';
 import { AvisoDoMonitor } from '../components/AvisoDoMonitor';
 import { expressaoDoMonitor } from '../lib/mascote/expressoes';
-import { dataCurta, PedirRevisao, ResultadoMarcado, SeloEstado } from './Questoes';
+import { dataCurta, esperamOMesSeguinte, PedirRevisao, ResultadoMarcado, SeloEstado } from './Questoes';
 
 const seguro = (url?: string) => (url && /^https?:\/\//i.test(url) ? url : undefined);
 
@@ -28,7 +29,7 @@ function RevisaoDoAlvo({ id, alvo, s, revisoes }: { id: string; alvo: AlvoRevisa
 }
 
 export function Questao({ id }: { id: string }) {
-  const { questoes, aprendizados, revisoes, podeRepetir, carregando } = useQuestoes();
+  const { questoes, aprendizados, revisoes, podeRepetir, cota, carregando } = useQuestoes();
   const q = questoes.find((x) => x.id === id);
   const [apagando, setApagando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -52,6 +53,8 @@ export function Questao({ id }: { id: string }) {
   const meus = aprendizados.filter((a) => a.questoes.includes(q.id));
   const comentario = q.status === 'comentada' ? lerComentarioMonitor(q.comentario_monitor) : null;
   const s = situacaoDaQuestao(q, revisoes, podeRepetir);
+  /** A cota do mês, só quando esta questão passou dela. */
+  const espera = esperamOMesSeguinte(questoes, revisoes, cota).has(q.id) ? cota : null;
   const apagar = async () => {
     try {
       await excluirQuestao(q.id);
@@ -68,7 +71,7 @@ export function Questao({ id }: { id: string }) {
       </p>
       <div className="painel-topo">
         <h1>{q.materia}</h1>
-        <SeloEstado q={q} revisoes={revisoes} podeRepetir={podeRepetir} />
+        <SeloEstado q={q} revisoes={revisoes} podeRepetir={podeRepetir} espera={espera} />
       </div>
       <p className="suave pequeno">
         {[q.banca, q.prova].filter(Boolean).join(' · ')}
@@ -148,7 +151,7 @@ export function Questao({ id }: { id: string }) {
         <section className="cartao qst-pergunta">
           <h2>Sua pergunta</h2>
           <p className="qst-texto">{q.pergunta}</p>
-          {q.status === 'pendente' && <p className="suave pequeno">{NOME_MONITOR_CAP} responde junto com o comentário da questão.</p>}
+          {q.status === 'pendente' && !espera && <p className="suave pequeno">{NOME_MONITOR_CAP} responde junto com o comentário da questão.</p>}
           {comentario?.resposta_pergunta && <RespostaDaPergunta r={comentario.resposta_pergunta} />}
           {q.status === 'nao_comentada' && <p className="suave pequeno">{NOME_MONITOR_CAP} não respondeu, porque a questão não é de estudo.</p>}
           {comentario?.pergunta_fora_do_estudo && !perguntaLiberada(q.id, revisoes) && (
@@ -161,7 +164,15 @@ export function Questao({ id }: { id: string }) {
         </section>
       )}
 
-      {q.status === 'pendente' ? (
+      {espera ? (
+        <section className="cartao qst-aguardando">
+          <h2>{seloDaCota(espera)}</h2>
+          <p>
+            {avisoDaCota(espera)}
+            {s.editavel && ' Você ainda pode editar.'}
+          </p>
+        </section>
+      ) : q.status === 'pendente' ? (
         <section className="cartao qst-aguardando">
           <h2>Aguardando {NOME_MONITOR}</h2>
           <p>

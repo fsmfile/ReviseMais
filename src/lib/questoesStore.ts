@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { modoLocal, supabase } from './backend';
+import { lerCota, type CotaDoMonitor } from './cotaMonitor';
 import { estadoDe, type Aprendizado, type DadosQuestao, type Questao } from './questoes';
 import { mensagemDoPedido, perguntaNegada, type AlvoRevisao, type PedidoRevisao } from './pedidosRevisao';
 
@@ -18,13 +19,15 @@ interface Estado {
   revisoes: PedidoRevisao[];
   /** Regra `revisao.repetir_depois_de_mantida`: pode pedir de novo depois que o dono manteve a negação. */
   podeRepetir: boolean;
+  /** Comentários do Monitor no mês, no plano da pessoa. null = sem limite (cobrança desligada) ou não deu para ler. */
+  cota: CotaDoMonitor | null;
 }
 
 const CHAVE_LOCAL = 'revisemais:questoes';
 const REGRA_REPETIR = 'revisao.repetir_depois_de_mantida';
 const COLUNAS_REVISAO = 'id, questao_id, alvo, situacao, pedida_em, recado, atendida_em';
 const CONGELADA = 'Esta questão já foi comentada ou está em revisão e não pode mais ser editada.';
-let estado: Estado = { carregando: true, erro: null, semTabelas: false, usuario: null, questoes: [], aprendizados: [], revisoes: [], podeRepetir: false };
+let estado: Estado = { carregando: true, erro: null, semTabelas: false, usuario: null, questoes: [], aprendizados: [], revisoes: [], podeRepetir: false, cota: null };
 const ouvintes = new Set<() => void>();
 let versao = 0;
 let ouvindoConta = false;
@@ -88,20 +91,31 @@ async function lerPodeRepetir(sb: SupabaseClient): Promise<boolean> {
   }
 }
 
+/** A cota do Monitor no mês (minha_cota_do_monitor, da 020 do Tô Advogando). Na falta, a tela não fala em limite. */
+async function lerCotaDaPessoa(sb: SupabaseClient): Promise<CotaDoMonitor | null> {
+  try {
+    const { data, error } = await sb.rpc('minha_cota_do_monitor');
+    return error ? null : lerCota(data);
+  } catch {
+    return null;
+  }
+}
+
 export async function carregar(): Promise<void> {
   const minha = ++versao;
   const usuario = await usuarioAtual();
   if (minha !== versao) return;
   if (!supabase) {
-    publicar({ ...lerLocal(), podeRepetir: false, usuario, carregando: false, erro: null });
+    publicar({ ...lerLocal(), podeRepetir: false, cota: null, usuario, carregando: false, erro: null });
     return;
   }
-  if (!usuario) return publicar({ usuario: null, questoes: [], aprendizados: [], revisoes: [], podeRepetir: false, carregando: false });
-  const [q, a, revisoes, podeRepetir] = await Promise.all([
+  if (!usuario) return publicar({ usuario: null, questoes: [], aprendizados: [], revisoes: [], podeRepetir: false, cota: null, carregando: false });
+  const [q, a, revisoes, podeRepetir, cota] = await Promise.all([
     supabase.from('questoes').select('*').order('criada_em', { ascending: false }),
     supabase.from('aprendizados').select('*').order('criado_em', { ascending: false }),
     lerRevisoes(supabase),
     lerPodeRepetir(supabase),
+    lerCotaDaPessoa(supabase),
   ]);
   if (minha !== versao) return; // chegou depois de outra leitura ou de uma troca de conta
   const erro = q.error ?? a.error;
@@ -115,6 +129,7 @@ export async function carregar(): Promise<void> {
     aprendizados: (a.data ?? []) as Aprendizado[],
     revisoes: revisoes ?? [],
     podeRepetir,
+    cota,
     carregando: false,
     erro: null,
     semTabelas: false,
@@ -133,7 +148,7 @@ function ligarConta() {
     if (id === pedidoPara) return;
     pedidoPara = id;
     // Outra conta no mesmo aparelho não herda as questões da anterior.
-    publicar({ usuario: id, questoes: [], aprendizados: [], revisoes: [], podeRepetir: false, carregando: !!id, erro: null });
+    publicar({ usuario: id, questoes: [], aprendizados: [], revisoes: [], podeRepetir: false, cota: null, carregando: !!id, erro: null });
     if (id) void carregar();
   });
 }

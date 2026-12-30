@@ -3,6 +3,7 @@ import { Icone } from '../components/Icone';
 import { href } from '../lib/rota';
 import { Rosto } from '../components/Rosto';
 import { acertou, agruparPorMateria, estadoDe, NOME_MONITOR, NOME_MONITOR_CAP, type Questao } from '../lib/questoes';
+import { linhaDaCota, passouDaCota, seloDaCota, type CotaDoMonitor } from '../lib/cotaMonitor';
 import { questaoNegada, situacaoDaQuestao, type AlvoRevisao, type PedidoRevisao } from '../lib/pedidosRevisao';
 import { anotarAprendizado, excluirAprendizado, pedirRevisao, useQuestoes } from '../lib/questoesStore';
 
@@ -25,9 +26,19 @@ export function Abas({ ativa }: { ativa: 'questoes' | 'caderno' }) {
   );
 }
 
-export function SeloEstado({ q, revisoes, podeRepetir }: { q: Pick<Questao, 'id' | 'status' | 'lida_em' | 'comentario_monitor'>; revisoes: PedidoRevisao[]; podeRepetir: boolean }) {
+/** As pendentes que ficam para o mês seguinte pela cota do plano (a mesma conta que o Monitor faz no PC). Vazio sem limite. */
+export function esperamOMesSeguinte(questoes: Questao[], revisoes: PedidoRevisao[], cota: CotaDoMonitor | null): Set<string> {
+  const liberadas = new Set(revisoes.filter((r) => r.alvo === 'questao' && r.situacao === 'liberada' && !r.atendida_em).map((r) => r.questao_id));
+  return passouDaCota(
+    questoes.filter((q) => q.status === 'pendente').map((q) => ({ id: q.id, criada_em: q.criada_em, liberada: liberadas.has(q.id) })),
+    cota,
+  );
+}
+
+/** `espera`: a cota, só na questão que passou dela. */
+export function SeloEstado({ q, revisoes, podeRepetir, espera }: { q: Pick<Questao, 'id' | 'status' | 'lida_em' | 'comentario_monitor'>; revisoes: PedidoRevisao[]; podeRepetir: boolean; espera: CotaDoMonitor | null }) {
   const s = situacaoDaQuestao(q, revisoes, podeRepetir);
-  return <span className={`qst-selo ${s.classe}`}>{s.selo}</span>;
+  return <span className={`qst-selo ${s.classe}`}>{espera ? seloDaCota(espera) : s.selo}</span>;
 }
 
 /** Botão "Pedir revisão" (da questão ou da pergunta): desligado enquanto envia, com a mensagem embaixo dele. */
@@ -76,7 +87,9 @@ function SemTabelas() {
 }
 
 export function Questoes() {
-  const { questoes, revisoes, podeRepetir, carregando, erro, semTabelas } = useQuestoes();
+  const { questoes, revisoes, podeRepetir, cota, carregando, erro, semTabelas } = useQuestoes();
+  const depois = useMemo(() => esperamOMesSeguinte(questoes, revisoes, cota), [questoes, revisoes, cota]);
+  const semComentarios = !!cota && cota.garantidas + cota.bonus === 0;
   const [filtro, setFiltro] = useState<'todas' | 'aguardando' | 'comentadas' | 'negadas'>('todas');
   const visiveis = useMemo(
     () =>
@@ -105,6 +118,7 @@ export function Questoes() {
           {erro}
         </p>
       )}
+      {cota && !carregando && <p className="suave pequeno">{linhaDaCota(cota)}</p>}
       {carregando ? (
         <div className="carregando">Carregando suas questões…</div>
       ) : !questoes.length ? (
@@ -115,10 +129,18 @@ export function Questoes() {
           </div>
           <p>
             Fez um simulado e uma questão te ensinou algo? Cadastre aqui: o enunciado, as alternativas, o que você marcou, a resposta certa e o que você estudou
-            sobre ela. {NOME_MONITOR_CAP} (como o monitor da faculdade: ajuda, mas não é professor) confere a resposta nas fontes, comenta o que você escreveu e
-            guarda o que você aprendeu no seu caderno.
+            sobre ela.
+            {!semComentarios && (
+              <>
+                {' '}
+                {NOME_MONITOR_CAP} (como o monitor da faculdade: ajuda, mas não é professor) confere a resposta nas fontes, comenta o que você escreveu e guarda o
+                que você aprendeu no seu caderno.
+              </>
+            )}
           </p>
-          <p className="suave pequeno">O comentário não chega na hora: {NOME_MONITOR} passa pelas questões de tempos em tempos e avisa no celular quando comentar.</p>
+          {!semComentarios && (
+            <p className="suave pequeno">O comentário não chega na hora: {NOME_MONITOR} passa pelas questões de tempos em tempos e avisa no celular quando comentar.</p>
+          )}
           <a className="botao" href={href({ tela: 'questao-nova' })}>
             Cadastrar questão
           </a>
@@ -148,7 +170,7 @@ export function Questoes() {
                           {q.materia}
                         </span>
                       </strong>
-                      <SeloEstado q={q} revisoes={revisoes} podeRepetir={podeRepetir} />
+                      <SeloEstado q={q} revisoes={revisoes} podeRepetir={podeRepetir} espera={depois.has(q.id) ? cota : null} />
                     </span>
                     <span className="qst-trecho">{q.enunciado}</span>
                     <span className="qst-item-pe suave pequeno">

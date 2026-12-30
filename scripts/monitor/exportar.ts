@@ -11,12 +11,15 @@
 // não decide de novo se é estudo) e a pergunta liberada de uma questão já comentada vai como item `liberada: 'pergunta'`, com o
 // comentário gravado em `comentario_existente` (modo só a pergunta). As duas passam pela mesma espera, tentativas e lotes.
 // Sem a 0012 no banco: linha `AVISO revisões: …` e a rodada segue como antes.
+// Com a cobrança ligada, cada pessoa tem uma cota de questões comentadas por mês (cota.ts): as que passam dela, na ordem de cadastro,
+// esperam o mês seguinte. Desligada, ninguém tem limite. Sem a função no banco: linha `AVISO cota: …`, também sem limite.
 // Só LEITURA no banco. Grava em monitor/ (pasta no .gitignore: são dados pessoais, nunca vão para o git).
 //   monitor/pendentes/AAAA-MM-DD-HHmm.json        tudo, para conferência
 //   monitor/lotes/AAAA-MM-DD-HHmm-lote-N.json     o que cada agente recebe (uma pessoa por lote; pessoa grande divide)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sql } from './api.ts';
+import { dentroDaCota, lerCotas } from './cota.ts';
 import { carimbo, opcoesDaRodada, pessoasOciosas, registrarTentativas, semAsEditadas, separarPorTentativa, type Tentativas } from './fila.ts';
 import { ARQ_REGRAS, lerRegrasDoMonitor } from './regras.ts';
 import { COLUNAS_DO_LOTE, esperandoOMonitor, lerLiberadas, type QuestaoDoLote } from './revisoes.ts';
@@ -53,7 +56,12 @@ const liberadas = await lerLiberadas();
 if (liberadas.aviso) console.log(`AVISO revisões: ${liberadas.aviso}`);
 // Tudo o que espera o Monitor: as pendentes e as perguntas liberadas. Daqui para baixo, a fila só olha esta lista.
 const esperando = esperandoOMonitor(todasPendentes, liberadas);
-let pendentes = esperando;
+// A cota do mês. O que passou dela continua em `esperando` (é fila, só que do mês seguinte), mas não vai a agente nenhum.
+const cotas = await lerCotas();
+if (cotas.aviso) console.log(`AVISO cota: ${cotas.aviso}`);
+const { vai: naCota, passou } = dentroDaCota(esperando, cotas.cotas);
+if (passou.length) console.log(`${passou.length} questão(ões) além da cota do mês de ${new Set(passou.map((q) => q.user_id)).size} pessoa(s): fica(m) para o mês seguinte.`);
+let pendentes = naCota;
 if (OCIOSOS) {
   const ociosas = pessoasOciosas(pendentes, agora, OCIOSOS);
   const ainda = new Set(pendentes.filter((q) => !ociosas.has(q.user_id)).map((q) => q.user_id));
