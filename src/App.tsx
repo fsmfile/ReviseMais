@@ -34,6 +34,7 @@ import { Questao } from './pages/Questao';
 import { QuestaoForm } from './pages/QuestaoForm';
 import { useQuestoes } from './lib/questoesStore';
 import { Icone } from './components/Icone';
+import { LinkPrivacidade } from './components/LinkPrivacidade';
 import { VadeMecum } from './pages/VadeMecum';
 import { editalParaVade, temDireito } from './lib/vade';
 
@@ -244,6 +245,7 @@ function Estrutura({ email, aviso, aoTrocarRota }: { email?: string; aviso?: str
               </p>
             )}
             {sair}
+            <LinkPrivacidade />
             <p className="rodape-versao">
               versão {__VERSAO__} · {__DATA_BUILD__} UTC
             </p>
@@ -420,6 +422,7 @@ function MenuLateral({
             <p className="menu-titulo">Conta</p>
             {email && <p className="pequeno suave menu-email">{email}</p>}
             {sair}
+            <LinkPrivacidade />
           </div>
         )}
       </nav>

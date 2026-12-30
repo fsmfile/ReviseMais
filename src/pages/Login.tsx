@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LinkPrivacidade } from '../components/LinkPrivacidade';
 import { supabase, supabaseChave, supabaseUrl } from '../lib/backend';
 import { entrarTrazendoDados, temSessaoAntiga, type Resultado } from '../lib/migracaoAntiga';
 
@@ -85,6 +86,7 @@ export function Login({ aviso }: { aviso?: string }) {
             </>
           )}
         </p>
+        <LinkPrivacidade />
       </form>
     </div>
   );
