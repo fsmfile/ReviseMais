@@ -85,7 +85,7 @@ O mesmo roteiro do `agendado.ps1`, sem o PC: `scripts/monitor/nuvem.sh` (testes 
 - **Estado entre rodadas:** `monitor/automatico.json`, `regras.json`, `aplicando/` e o que ficou sem gravar voltam pelo cache da ação (só o dono vê). Lotes, leis e logs somem com a máquina.
 - **Claude que nem abre** (login vencido, cota): nada é gravado, a contagem de tentativas volta ao que era (senão três rodadas assim dariam `DESISTIU` em todo mundo) e a ação fica vermelha. O Worker espera uma hora; a segunda falha seguida avisa o dono no celular.
 - **Chaves:** as mesmas das Explicações na nuvem, como segredos do AdvogandoGame (`TOKEN_SUPABASE_FULLACCESS_ESTUDEMAIS_ADVOGANDO`, `VAPID_PRIVATE_JWK`, `AVISO_DONO_SEGREDO`, `CLAUDE_CODE_OAUTH_TOKEN`) e `GITHUB_DISPARO_TOKEN` no Worker. O `rodar.mjs` roda sem `.env` quando as chaves já vêm no ambiente. O Claude roda sem elas.
-- **Ligar:** merge desta branch no `main` (só `scripts/monitor/` e `docs/`: não publica o app), merge da branch `monitor-na-nuvem` do AdvogandoGame na branch publicada, e a Partida do PC deixa de ser necessária (pode ficar como reserva; as duas não pegam a mesma questão ao mesmo tempo só se a do PC estiver parada: desligue uma).
+- **Ligar:** merge desta branch no `main` (só `scripts/monitor/` e `docs/`: não publica o app), merge da branch `monitor-na-nuvem` do AdvogandoGame na branch publicada, e a Partida do PC deixa de ser necessária. Não deixe as duas ligadas: cada uma tem a sua contagem de tentativas e as duas poderiam exportar a mesma questão.
 
 ### O que o `aplicar` faz
 
