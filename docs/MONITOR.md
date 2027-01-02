@@ -76,16 +76,24 @@ Os scripts usam o token do Supabase e as chaves de aviso do `.env` do AdvogandoG
 
 **O token do Supabase (desde 02/12/2026):** `TOKEN_SUPABASE_FULLACCESS_ESTUDEMAIS_ADVOGANDO` é o token `estudemais-monitor`, restrito ao projeto EstudeMais e à permissão Database (leitura e escrita), sem validade. Apesar do nome, não tem acesso total. O anterior expirou em 20/11/2026 e, por 12 dias, toda checagem deu `Supabase 401: Invalid access token`. Essa falha não conta tentativa nem gera `DESISTIU`: só aparece em `monitor/logs/AAAA-MM-DD_avisos.log` e em `ultima-checagem.txt`, e as questões novas ficam sem comentário em silêncio. Se voltar o 401, veja `supabase.com/dashboard/account/tokens` e crie outro pelo procedimento de `Persona/EstudeMais/migracao-supabase/LEIA-ME.md` (seção "Criar um token novo"; pasta fora do git).
 
-### Na nuvem (preparado em 02/01/2027, desligado até o dono ligar)
+### Pela rotina do Claude (preparado em 02/01/2027, desligado até o dono dizer que pode ligar)
 
-O mesmo roteiro do `agendado.ps1`, sem o PC: `scripts/monitor/nuvem.sh` (testes em `scripts/monitor/nuvem.test.ts`).
+O dono pediu o Monitor sem o PC e sem pôr chave à mão (02/01/2027). Fica como a rotina das Explicações do Tô Advogando: uma rotina do
+Claude, de hora em hora, que lê e grava o banco pelo conector do Supabase. Passo a passo em `ROTINA-MONITOR.md`; código em
+`scripts/monitor/rotina.ts` (testes em `rotina.test.ts`; o SQL foi rodado num Postgres de teste em 02/01/2027).
 
-- **Onde roda:** na ação `.github/workflows/monitor.yml` do **AdvogandoGame**, que é privado. Este repositório é público, e o registro de uma ação dele (com protocolo, id de pessoa e marcas do `aplicar`) ficaria à vista de qualquer um. A ação baixa este repositório (público, sem token) e as leis do Vade do próprio AdvogandoGame (`MONITOR_LEIS`).
-- **Quem dá a partida:** o Worker do Tô Advogando, a cada minuto, quando há questão pendente parada há 20 minutos ou revisão liberada esperando (`worker/monitor.ts` de lá), e uma rodada de reserva a cada 6 horas.
-- **Estado entre rodadas:** `monitor/automatico.json`, `regras.json`, `aplicando/` e o que ficou sem gravar voltam pelo cache da ação (só o dono vê). Lotes, leis e logs somem com a máquina.
-- **Claude que nem abre** (login vencido, cota): nada é gravado, a contagem de tentativas volta ao que era (senão três rodadas assim dariam `DESISTIU` em todo mundo) e a ação fica vermelha. O Worker espera uma hora; a segunda falha seguida avisa o dono no celular.
-- **Chaves:** as mesmas das Explicações na nuvem, como segredos do AdvogandoGame (`TOKEN_SUPABASE_FULLACCESS_ESTUDEMAIS_ADVOGANDO`, `VAPID_PRIVATE_JWK`, `AVISO_DONO_SEGREDO`, `CLAUDE_CODE_OAUTH_TOKEN`) e `GITHUB_DISPARO_TOKEN` no Worker. O `rodar.mjs` roda sem `.env` quando as chaves já vêm no ambiente. O Claude roda sem elas.
-- **Ligar:** merge desta branch no `main` (só `scripts/monitor/` e `docs/`: não publica o app), merge da branch `monitor-na-nuvem` do AdvogandoGame na branch publicada, e a Partida do PC deixa de ser necessária. Não deixe as duas ligadas: cada uma tem a sua contagem de tentativas e as duas poderiam exportar a mesma questão.
+- **Uma consulta de leitura** (`SQL_ENTRADA`) traz tudo o que o `exportar` lia. O `preparar` monta os lotes com as mesmas regras
+  (ociosos pela `monitor.ocioso_min`, cota, liberadas). O `gravar` confere com a mesma validação do `aplicar` e devolve o SQL, um bloco
+  por questão: a gravação (com a marca e o fechamento da revisão) e, só se ela gravou, o caderno. Nada disso tem chave ou rede.
+- **Quem lê o texto das pessoas é o agente `monitor`**, que não tem banco nem terminal. A rotina, que tem o banco, só passa caminhos de
+  arquivo e roda o SQL que o `gravar` devolveu.
+- **O que fica de fora:** o aviso no celular (a chave está no PC e no Worker) e a contagem de tentativas em arquivo (a rotina pula as
+  questões que já avisou que falharam).
+- **Ligar:** a rotina é criada no chat, com o repositório ReviseMais na sessão (para o agente `monitor` existir). Não deixe a Partida do
+  PC ligada junto: as duas poderiam pegar a mesma questão.
+
+A primeira versão na nuvem, pela ação do GitHub com segredos (`scripts/monitor/nuvem.sh` e a branch `monitor-na-nuvem` do AdvogandoGame),
+ficou de lado: precisava de segredos postos à mão.
 
 ### O que o `aplicar` faz
 
